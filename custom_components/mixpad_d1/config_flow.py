@@ -34,7 +34,9 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(info["device_id"])
                 self._abort_if_unique_id_configured(updates=user_input)
-                return self.async_create_entry(title=info.get("model", "MixPad D1"), data=user_input)
+                return self.async_create_entry(
+                    title=info.get("name") or info.get("model", "MixPad D1"), data=user_input
+                )
 
         return self.async_show_form(
             step_id="user",

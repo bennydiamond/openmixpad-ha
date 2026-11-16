@@ -16,25 +16,25 @@ async def _setup(hass: HomeAssistant, entry) -> None:
 async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, entry) -> None:
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
-    light = hass.states.get("light.mixpad_d1")
+    light = hass.states.get("light.kitchen")
     assert light.state == STATE_ON and light.attributes["brightness"] == 191
-    assert hass.states.get("light.mixpad_d1_screen_backlight").state == STATE_ON
-    assert hass.states.get("sensor.mixpad_d1_voltage").state == "118"
-    assert hass.states.get("sensor.mixpad_d1_power").state == "42"
-    assert hass.states.get("sensor.mixpad_d1_illuminance").state == "37.8"
-    assert hass.states.get("binary_sensor.mixpad_d1_relay").state == STATE_ON
-    assert hass.states.get("binary_sensor.mixpad_d1_fault").state == STATE_OFF
-    assert hass.states.get("number.mixpad_d1_hold_time").state == "400.0"
-    assert hass.states.get("select.mixpad_d1_dimming_curve").state == "logarithmic"
-    assert hass.states.get("switch.mixpad_d1_night_mode").state == STATE_OFF
-    assert hass.states.get("time.mixpad_d1_night_mode_start").state == "22:00:00"
+    assert hass.states.get("light.kitchen_screen_backlight").state == STATE_ON
+    assert hass.states.get("sensor.kitchen_voltage").state == "118"
+    assert hass.states.get("sensor.kitchen_power").state == "42"
+    assert hass.states.get("sensor.kitchen_illuminance").state == "37.8"
+    assert hass.states.get("binary_sensor.kitchen_relay").state == STATE_ON
+    assert hass.states.get("binary_sensor.kitchen_fault").state == STATE_OFF
+    assert hass.states.get("number.kitchen_hold_time").state == "400.0"
+    assert hass.states.get("select.kitchen_dimming_curve").state == "logarithmic"
+    assert hass.states.get("switch.kitchen_night_mode").state == STATE_OFF
+    assert hass.states.get("time.kitchen_night_mode_start").state == "22:00:00"
 
 
 async def test_dimmer_switch_mode_is_not_exposed(hass: HomeAssistant, device: FakeDevice, entry) -> None:
     """The dimmer/switch mode is changed on the device only; HA gets the curve and power-on choice."""
     await _setup(hass, entry)
     selects = {s.entity_id for s in hass.states.async_all("select")}
-    assert selects == {"select.mixpad_d1_dimming_curve", "select.mixpad_d1_after_power_loss"}
+    assert selects == {"select.kitchen_dimming_curve", "select.kitchen_after_power_loss"}
     assert not [
         s.entity_id for s in hass.states.async_all() if "dimmer_mode" in s.entity_id or "switch_mode" in s.entity_id
     ]
@@ -49,19 +49,17 @@ async def test_push_updates(hass: HomeAssistant, device: FakeDevice, entry) -> N
     )
     await device.push("config", {"namespace": "display", "settings": {"night_mode_enabled": "true"}})
     await settle(hass)
-    assert hass.states.get("light.mixpad_d1").state == STATE_OFF
-    assert hass.states.get("sensor.mixpad_d1_power").state == "7"
-    assert hass.states.get("switch.mixpad_d1_night_mode").state == STATE_ON
+    assert hass.states.get("light.kitchen").state == STATE_OFF
+    assert hass.states.get("sensor.kitchen_power").state == "7"
+    assert hass.states.get("switch.kitchen_night_mode").state == STATE_ON
 
 
 async def test_light_commands(hass: HomeAssistant, device: FakeDevice, entry) -> None:
     await _setup(hass, entry)
+    await hass.services.async_call("light", "turn_on", {"entity_id": "light.kitchen", "brightness": 128}, blocking=True)
+    await hass.services.async_call("light", "turn_off", {"entity_id": "light.kitchen"}, blocking=True)
     await hass.services.async_call(
-        "light", "turn_on", {"entity_id": "light.mixpad_d1", "brightness": 128}, blocking=True
-    )
-    await hass.services.async_call("light", "turn_off", {"entity_id": "light.mixpad_d1"}, blocking=True)
-    await hass.services.async_call(
-        "light", "turn_on", {"entity_id": "light.mixpad_d1_screen_backlight", "brightness": 255}, blocking=True
+        "light", "turn_on", {"entity_id": "light.kitchen_screen_backlight", "brightness": 255}, blocking=True
     )
     assert [(c["cmd"], c["state"], c.get("brightness_pct")) for c in device.commands] == [
         ("dimmer", "ON", 50),
@@ -73,17 +71,17 @@ async def test_light_commands(hass: HomeAssistant, device: FakeDevice, entry) ->
 async def test_config_commands(hass: HomeAssistant, device: FakeDevice, entry) -> None:
     await _setup(hass, entry)
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.mixpad_d1_hold_time", "value": 600}, blocking=True
+        "number", "set_value", {"entity_id": "number.kitchen_hold_time", "value": 600}, blocking=True
     )
-    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.mixpad_d1_night_mode"}, blocking=True)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.kitchen_night_mode"}, blocking=True)
     await hass.services.async_call(
-        "select", "select_option", {"entity_id": "select.mixpad_d1_dimming_curve", "option": "linear"}, blocking=True
-    )
-    await hass.services.async_call(
-        "select", "select_option", {"entity_id": "select.mixpad_d1_after_power_loss", "option": "off"}, blocking=True
+        "select", "select_option", {"entity_id": "select.kitchen_dimming_curve", "option": "linear"}, blocking=True
     )
     await hass.services.async_call(
-        "time", "set_value", {"entity_id": "time.mixpad_d1_night_mode_end", "time": dt.time(6, 30)}, blocking=True
+        "select", "select_option", {"entity_id": "select.kitchen_after_power_loss", "option": "off"}, blocking=True
+    )
+    await hass.services.async_call(
+        "time", "set_value", {"entity_id": "time.kitchen_night_mode_end", "time": dt.time(6, 30)}, blocking=True
     )
     assert device.commands == [
         {
@@ -122,7 +120,7 @@ async def test_button_events_fire_only_for_gestures(hass: HomeAssistant, device:
         if new and new.attributes.get("event_type"):
             seen.append((new.attributes["event_type"], new.attributes["duration_ms"]))
 
-    async_track_state_change_event(hass, ["event.mixpad_d1_button"], _record)
+    async_track_state_change_event(hass, ["event.kitchen_button"], _record)
 
     frames = [
         ("press", 0),
@@ -148,3 +146,40 @@ async def test_button_events_fire_only_for_gestures(hass: HomeAssistant, device:
     )
     await settle(hass)
     assert len(seen) == 3
+
+
+async def test_two_devices_get_distinct_entity_ids(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """Entity ids start with the light's name on the device, so two rooms are told apart; a second unit that
+    was given the same name still gets its own ids (Home Assistant adds _2) because unique ids come from the
+    device id, not the name."""
+    from homeassistant.helpers import entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from .conftest import DEVICE_ID
+
+    await _setup(hass, entry)
+    bedroom = await FakeDevice(device_id="mixpad_d1_aaaaaaaaaaaa", name="Bedroom").start()
+    twin = await FakeDevice(device_id="mixpad_d1_bbbbbbbbbbbb", name="Kitchen").start()
+    try:
+        for dev in (bedroom, twin):
+            e = MockConfigEntry(
+                domain="mixpad_d1",
+                unique_id=dev.state["device_id"],
+                data={"host": "127.0.0.1", "port": dev.server.port},
+            )
+            e.add_to_hass(hass)
+            assert await hass.config_entries.async_setup(e.entry_id)
+        await settle(hass)
+
+        assert hass.states.get("light.kitchen").state == STATE_ON
+        assert hass.states.get("light.bedroom").state == STATE_ON
+        assert hass.states.get("light.kitchen_2").state == STATE_ON  # the unit that is also called Kitchen
+        assert hass.states.get("sensor.bedroom_voltage") is not None
+
+        registry = er.async_get(hass)
+        unique = [e.unique_id for e in registry.entities.values() if e.platform == "mixpad_d1"]
+        assert len(unique) == len(set(unique))
+        assert registry.async_get_entity_id("light", "mixpad_d1", f"{DEVICE_ID}_dimmer") == "light.kitchen"
+    finally:
+        await bedroom.stop()
+        await twin.stop()

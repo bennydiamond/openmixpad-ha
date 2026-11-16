@@ -9,6 +9,16 @@ from .api import MixpadClient
 from .const import DOMAIN
 
 
+def device_name(state: dict) -> str:
+    """The name of the device, and so the start of every entity id (light.<name>, sensor.<name>_voltage).
+
+    It is the name given to the light on the device itself (the one on its touch screen, "Living Room"), which
+    is what tells units apart; every unit has the same hostname by default. Home Assistant only reads the name
+    when an entity is first registered, so renaming the light later renames the device but not the ids.
+    """
+    return state.get("config", {}).get("dimmer", {}).get("name") or state.get("hostname") or "MixPad D1"
+
+
 class MixpadEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -24,7 +34,7 @@ class MixpadEntity(Entity):
             connections={(CONNECTION_NETWORK_MAC, format_mac(mac))} if mac else set(),
             manufacturer=state.get("manufacturer", "Orvibo"),
             model=state.get("model", "MixPad D1"),
-            name=state.get("hostname") or "MixPad D1",
+            name=device_name(state),
             sw_version=state.get("sw_version"),
             configuration_url=f"http://{client.host}:{client.port}",
         )

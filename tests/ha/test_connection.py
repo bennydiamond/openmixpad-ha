@@ -21,18 +21,18 @@ async def _until(hass: HomeAssistant, entity_id: str, state: str, seconds: float
 
 async def test_unavailable_on_drop_and_back_on_reconnect(hass: HomeAssistant, device: FakeDevice, entry) -> None:
     await _setup(hass, entry)
-    assert hass.states.get("light.mixpad_d1").state == STATE_ON
+    assert hass.states.get("light.kitchen").state == STATE_ON
     await device.drop()
     # The close is seen at once and the client reconnects; the new connection sends a full state.
-    await _until(hass, "light.mixpad_d1", STATE_UNAVAILABLE)
-    await _until(hass, "light.mixpad_d1", STATE_ON)
+    await _until(hass, "light.kitchen", STATE_UNAVAILABLE)
+    await _until(hass, "light.kitchen", STATE_ON)
 
 
 async def test_silent_link_is_detected_by_heartbeat(hass: HomeAssistant, device: FakeDevice, entry) -> None:
     await _setup(hass, entry)
     # The server stops sending anything (no state, no ping results): only the heartbeat timeout can notice.
     device.silent = True
-    await _until(hass, "light.mixpad_d1", STATE_UNAVAILABLE)
+    await _until(hass, "light.kitchen", STATE_UNAVAILABLE)
 
 
 async def test_setup_retries_when_device_is_down(hass: HomeAssistant, device: FakeDevice, entry) -> None:
