@@ -107,3 +107,44 @@ async def test_config_commands(hass: HomeAssistant, device: FakeDevice, entry) -
             "settings": {"night_end": "06:30"},
         },
     ]
+
+
+async def test_button_events_fire_only_for_gestures(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """The frames of a real double click then a 2 s hold, as the device sent them (press, release and the
+    hold ticks are steps, not gestures)."""
+    from homeassistant.helpers.event import async_track_state_change_event
+
+    await _setup(hass, entry)
+    seen: list[tuple[str, int]] = []
+
+    def _record(event) -> None:
+        new = event.data["new_state"]
+        if new and new.attributes.get("event_type"):
+            seen.append((new.attributes["event_type"], new.attributes["duration_ms"]))
+
+    async_track_state_change_event(hass, ["event.mixpad_d1_button"], _record)
+
+    frames = [
+        ("press", 0),
+        ("release", 82),
+        ("press", 0),
+        ("release", 110),
+        ("double_click", 311),
+        ("press", 0),
+        ("hold_start", 400),
+        ("hold_tick", 520),
+        ("hold_tick", 640),
+        ("release", 2249),
+        ("hold_release", 2249),
+    ]
+    for gesture, ms in frames:
+        await device.push("button", {"last_gesture": gesture, "last_duration_ms": ms, "pressed": False})
+    await settle(hass)
+    assert seen == [("double_click", 311), ("hold_start", 400), ("hold_release", 2249)]
+
+    # The same gesture repeated by the 5 s `sensors` frame, or by a reconnect's `state` frame, is not a new event.
+    await device.push(
+        "sensors", {**device.state["sensors"], "button": {"last_gesture": "hold_release", "last_duration_ms": 2249}}
+    )
+    await settle(hass)
+    assert len(seen) == 3

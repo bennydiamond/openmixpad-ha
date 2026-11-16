@@ -75,6 +75,7 @@ class MixpadClient:
         self._pending: dict[int, asyncio.Future] = {}
         self._next_id = 0
         self._listeners: list[Callable[[], None]] = []
+        self._button_listeners: list[Callable[[str, int], None]] = []
         self._first_state = asyncio.Event()
 
     # -- lifecycle ---------------------------------------------------------------------------
@@ -100,6 +101,11 @@ class MixpadClient:
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener)
+
+    def add_button_listener(self, listener: Callable[[str, int], None]) -> Callable[[], None]:
+        """Call listener(gesture, duration_ms) for every gesture the device reports, as it happens."""
+        self._button_listeners.append(listener)
+        return lambda: self._button_listeners.remove(listener)
 
     def _notify(self) -> None:
         for listener in list(self._listeners):
@@ -181,6 +187,11 @@ class MixpadClient:
                     self.state[key] = data[key]
         elif kind in ("dimmer", "display", "button"):
             self.state.setdefault(kind, {}).update(data)
+            if kind == "button" and (gesture := data.get("last_gesture")):
+                # Only `button` frames are gestures as they happen; the `state` and `sensors` frames repeat
+                # the last one and must never fire again.
+                for listener in list(self._button_listeners):
+                    listener(gesture, int(data.get("last_duration_ms") or 0))
         elif kind == "config":
             ns, settings = data.get("namespace"), data.get("settings")
             if ns and isinstance(settings, dict):

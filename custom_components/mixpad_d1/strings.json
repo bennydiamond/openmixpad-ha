@@ -122,6 +122,22 @@
       "soc_temperature": {
         "name": "Processor temperature"
       }
+    },
+    "event": {
+      "button": {
+        "name": "Button",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_click": "Single click",
+              "double_click": "Double click",
+              "triple_click": "Triple click",
+              "hold_start": "Hold started",
+              "hold_release": "Hold released"
+            }
+          }
+        }
+      }
     }
   }
 }

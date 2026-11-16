@@ -14,6 +14,7 @@ from .const import FIRST_STATE_TIMEOUT
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
+    Platform.EVENT,
     Platform.LIGHT,
     Platform.NUMBER,
     Platform.SELECT,
