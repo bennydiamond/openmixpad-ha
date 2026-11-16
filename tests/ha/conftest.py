@@ -1,0 +1,178 @@
+"""A fake MixPad D1: the same `/api/info` and `/api/ws` contract as mixpad_webd, with a script's worth of state."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+from collections.abc import AsyncGenerator
+from typing import Any
+
+import pytest
+from aiohttp import BasicAuth, WSMsgType, web
+from aiohttp.test_utils import TestServer
+from homeassistant.const import CONF_HOST, CONF_PORT
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components import mixpad_d1 as integration
+from custom_components.mixpad_d1 import api, const
+
+DEVICE_ID = "mixpad_d1_84c8a08ae596"
+
+STATE: dict[str, Any] = {
+    "device_id": DEVICE_ID,
+    "hostname": "mixpad-d1",
+    "model": "MixPad D1",
+    "manufacturer": "Orvibo",
+    "sw_version": "1.1.0",
+    "dimmer": {
+        "state": "ON",
+        "powered": True,
+        "brightness": 75,
+        "brightness_255": 191,
+        "mode": "dimmer",
+        "curve": "logarithmic",
+    },
+    "display": {"state": "ON", "brightness": 204, "brightness_pct": 80},
+    "button": {"pressed": False, "last_gesture": "none"},
+    "sensors": {
+        "power_meter": {
+            "voltage_v": 118,
+            "active_power_w": 42,
+            "estimated_current_a": 0.356,
+            "energy_today_kwh": 0.142,
+            "energy_total_kwh": 12.45,
+            "conduction_pct": 75.0,
+            "relay_closed": True,
+            "fault_active": False,
+        },
+        "ambient_light": {"illuminance_lux": 37.8},
+        "thermal": {"soc_temp_c": 49.6},
+        "system": {"wifi_rssi_dbm": -53},
+        "mic_hardware_muted": False,
+    },
+    "config": {
+        "dimmer": {
+            "fade_on_ms": "200",
+            "fade_out_ms": "300",
+            "min_on": "10",
+            "power_on": "restore",
+            "curve": "logarithmic",
+        },
+        "button": {"click_timeout_ms": "300", "hold_threshold_ms": "400"},
+        "display": {
+            "auto_brightness": "true",
+            "night_mode_enabled": "false",
+            "night_start": "22:00",
+            "night_end": "07:00",
+            "night_brightness": "20",
+            "night_screen_off": "false",
+            "night_sleep_timeout_sec": "10",
+            "night_wake_on_button": "true",
+        },
+    },
+}
+
+
+class FakeDevice:
+    """Serves the two endpoints the integration uses and records every command it receives."""
+
+    def __init__(self) -> None:
+        self.state = copy.deepcopy(STATE)
+        self.commands: list[dict[str, Any]] = []
+        self.sockets: list[web.WebSocketResponse] = []
+        self.password: str | None = None
+        self.silent = False  # when True, stop answering (simulates a dead link)
+        self.server: TestServer | None = None
+
+    def _authorised(self, request: web.Request) -> bool:
+        if self.password is None:
+            return True
+        try:
+            auth = BasicAuth.decode(request.headers["Authorization"])
+        except KeyError, ValueError:
+            return False
+        return auth.password == self.password
+
+    async def info(self, request: web.Request) -> web.Response:
+        if not self._authorised(request):
+            return web.Response(status=401)
+        return web.json_response({"device_id": DEVICE_ID, "model": "MixPad D1", "manufacturer": "Orvibo"})
+
+    async def ws(self, request: web.Request) -> web.StreamResponse:
+        if not self._authorised(request):
+            return web.Response(status=401)
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        self.sockets.append(ws)
+        await ws.send_json({"type": "state", "data": self.state})
+        async for msg in ws:
+            if msg.type is not WSMsgType.TEXT or self.silent:
+                continue
+            cmd = msg.json()
+            if cmd.get("cmd") != "ping":
+                self.commands.append(cmd)
+            await ws.send_json({"type": "result", "id": cmd.get("id"), "ok": True, "result": {}})
+        return ws
+
+    async def push(self, frame_type: str, data: Any) -> None:
+        for ws in self.sockets:
+            await ws.send_json({"type": frame_type, "data": data})
+
+    async def drop(self) -> None:
+        for ws in self.sockets:
+            await ws.close()
+        self.sockets.clear()
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+@pytest.fixture(autouse=True)
+def allow_localhost_sockets(socket_enabled):
+    """The fake device is a real server on 127.0.0.1, which the harness blocks by default."""
+    yield
+
+
+@pytest.fixture(autouse=True)
+def fast_timers(monkeypatch):
+    """Reconnect, heartbeat and command timeouts in tenths of a second, so tests do not wait."""
+    for name, value in (
+        ("RECONNECT_MIN", 0.05),
+        ("RECONNECT_MAX", 0.1),
+        ("HEARTBEAT_INTERVAL", 0.2),
+        ("HEARTBEAT_TIMEOUT", 0.6),
+        ("COMMAND_TIMEOUT", 0.5),
+    ):
+        monkeypatch.setattr(api, name, value)
+    monkeypatch.setattr(integration, "FIRST_STATE_TIMEOUT", 0.5)
+
+
+@pytest.fixture
+async def device() -> AsyncGenerator[FakeDevice]:
+    dev = FakeDevice()
+    app = web.Application()
+    app.router.add_get("/api/info", dev.info)
+    app.router.add_get("/api/ws", dev.ws)
+    dev.server = TestServer(app, host="127.0.0.1")
+    await dev.server.start_server()
+    yield dev
+    await dev.drop()
+    await dev.server.close()
+
+
+@pytest.fixture
+def entry(device: FakeDevice) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=const.DOMAIN,
+        title="MixPad D1",
+        unique_id=DEVICE_ID,
+        data={CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port},
+    )
+
+
+async def settle(hass) -> None:
+    await hass.async_block_till_done()
+    await asyncio.sleep(0.05)
+    await hass.async_block_till_done()

@@ -1,0 +1,12 @@
+{
+  "domain": "mixpad_d1",
+  "name": "MixPad D1",
+  "codeowners": ["@bennydiamond"],
+  "config_flow": true,
+  "documentation": "https://github.com/bennydiamond/mixpad_rea",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/bennydiamond/mixpad_rea/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

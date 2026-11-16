@@ -1,0 +1,127 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "MixPad D1",
+        "description": "The device's address. Fill in the user name and password only if its web console asks for them.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "username": "User name",
+          "password": "Password"
+        },
+        "data_description": {
+          "port": "8080 is always open; 80 only while the device is on your Wi-Fi."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach a MixPad D1 at that address.",
+      "invalid_auth": "The device rejected the user name or password."
+    },
+    "abort": {
+      "already_configured": "This MixPad D1 is already set up."
+    }
+  },
+  "entity": {
+    "light": {
+      "display": {
+        "name": "Screen backlight"
+      }
+    },
+    "binary_sensor": {
+      "button_pressed": {
+        "name": "Button pressed"
+      },
+      "mic_muted": {
+        "name": "Microphone muted"
+      },
+      "relay": {
+        "name": "Relay"
+      },
+      "fault": {
+        "name": "Fault"
+      }
+    },
+    "number": {
+      "fade_on": {
+        "name": "Fade on time"
+      },
+      "fade_out": {
+        "name": "Fade off time"
+      },
+      "min_on": {
+        "name": "Minimum level"
+      },
+      "click_timeout": {
+        "name": "Multi-click window"
+      },
+      "hold_threshold": {
+        "name": "Hold time"
+      },
+      "night_brightness": {
+        "name": "Night mode brightness"
+      },
+      "night_sleep_timeout": {
+        "name": "Night mode screen timeout"
+      }
+    },
+    "select": {
+      "curve": {
+        "name": "Dimming curve",
+        "state": {
+          "led_cutin": "LED cut-in",
+          "logarithmic": "Logarithmic",
+          "linear": "Linear",
+          "incandescent": "Incandescent",
+          "high_thresh": "High threshold",
+          "scurve": "S-curve"
+        }
+      },
+      "power_on": {
+        "name": "After power loss",
+        "state": {
+          "restore": "Restore",
+          "on": "On",
+          "off": "Off"
+        }
+      }
+    },
+    "switch": {
+      "night_mode": {
+        "name": "Night mode"
+      },
+      "auto_brightness": {
+        "name": "Automatic brightness"
+      },
+      "night_screen_off": {
+        "name": "Night mode screen off"
+      },
+      "night_wake_on_button": {
+        "name": "Night mode wake on button"
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Night mode start"
+      },
+      "night_end": {
+        "name": "Night mode end"
+      }
+    },
+    "sensor": {
+      "energy_today": {
+        "name": "Energy today"
+      },
+      "energy_total": {
+        "name": "Energy total"
+      },
+      "conduction": {
+        "name": "Conduction"
+      },
+      "soc_temperature": {
+        "name": "Processor temperature"
+      }
+    }
+  }
+}
