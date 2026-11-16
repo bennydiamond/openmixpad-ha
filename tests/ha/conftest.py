@@ -23,7 +23,7 @@ STATE: dict[str, Any] = {
     "hostname": "mixpad-d1",
     "model": "MixPad D1",
     "manufacturer": "Orvibo",
-    "sw_version": "1.1.0",
+    "sw_version": "2026.11.16h",
     "dimmer": {
         "state": "ON",
         "powered": True,
