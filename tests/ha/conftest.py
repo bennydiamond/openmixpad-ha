@@ -13,8 +13,8 @@ from aiohttp.test_utils import TestServer
 from homeassistant.const import CONF_HOST, CONF_PORT
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components import mixpad_d1 as integration
-from custom_components.mixpad_d1 import api, const
+from custom_components import openmixpad as integration
+from custom_components.openmixpad import api, const
 
 DEVICE_ID = "mixpad_d1_84c8a08ae596"
 

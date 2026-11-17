@@ -1,6 +1,6 @@
 {
-  "domain": "mixpad_d1",
-  "name": "MixPad D1",
+  "domain": "openmixpad",
+  "name": "OpenMixPad",
   "codeowners": ["@bennydiamond"],
   "config_flow": true,
   "documentation": "https://github.com/bennydiamond/mixpad_rea",

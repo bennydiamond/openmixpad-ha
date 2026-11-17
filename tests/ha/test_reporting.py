@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.mixpad_d1 import reporting, sensor
-from custom_components.mixpad_d1.reporting import Deadband, Reporter, deadband, intervals
+from custom_components.openmixpad import reporting, sensor
+from custom_components.openmixpad.reporting import Deadband, Reporter, deadband, intervals
 
 from .conftest import FakeDevice, settle
 

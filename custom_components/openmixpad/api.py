@@ -82,7 +82,7 @@ class MixpadClient:
 
     async def async_start(self, timeout: float) -> None:
         """Connect and wait for the first full state, or raise MixpadError."""
-        self._task = asyncio.create_task(self._run(), name=f"mixpad_d1 {self.host}")
+        self._task = asyncio.create_task(self._run(), name=f"openmixpad {self.host}")
         try:
             async with asyncio.timeout(timeout):
                 await self._first_state.wait()

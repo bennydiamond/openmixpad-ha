@@ -18,7 +18,7 @@ def device_name(state: dict) -> str:
     registered, so renaming the device later renames it in Home Assistant but leaves the existing ids alone.
     Firmware from before the setting existed sends no name: the hostname stands in.
     """
-    return state.get("device_name") or state.get("hostname") or "MixPad D1"
+    return state.get("device_name") or state.get("hostname") or "OpenMixPad"
 
 
 class MixpadEntity(Entity):

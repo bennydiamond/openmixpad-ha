@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "MixPad D1",
+        "title": "OpenMixPad",
         "description": "The device's address. Fill in the user name and password only if its web console asks for them.",
         "data": {
           "host": "Host",
@@ -16,11 +16,11 @@
       }
     },
     "error": {
-      "cannot_connect": "Cannot reach a MixPad D1 at that address.",
+      "cannot_connect": "Cannot reach an OpenMixPad device at that address.",
       "invalid_auth": "The device rejected the user name or password."
     },
     "abort": {
-      "already_configured": "This MixPad D1 is already set up."
+      "already_configured": "This OpenMixPad device is already set up."
     }
   },
   "entity": {

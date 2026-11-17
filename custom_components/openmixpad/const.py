@@ -1,6 +1,6 @@
-"""Constants for the MixPad D1 integration."""
+"""Constants for the OpenMixPad integration."""
 
-DOMAIN = "mixpad_d1"
+DOMAIN = "openmixpad"
 
 CONF_PORT_DEFAULT = 8080
 

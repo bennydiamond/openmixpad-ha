@@ -165,7 +165,7 @@ async def test_two_devices_get_distinct_entity_ids(hass: HomeAssistant, device: 
     try:
         for dev in (bedroom, twin):
             e = MockConfigEntry(
-                domain="mixpad_d1",
+                domain="openmixpad",
                 unique_id=dev.state["device_id"],
                 data={"host": "127.0.0.1", "port": dev.server.port},
             )
@@ -179,9 +179,9 @@ async def test_two_devices_get_distinct_entity_ids(hass: HomeAssistant, device: 
         assert hass.states.get("sensor.bedroom_voltage") is not None
 
         registry = er.async_get(hass)
-        unique = [e.unique_id for e in registry.entities.values() if e.platform == "mixpad_d1"]
+        unique = [e.unique_id for e in registry.entities.values() if e.platform == "openmixpad"]
         assert len(unique) == len(set(unique))
-        assert registry.async_get_entity_id("light", "mixpad_d1", f"{DEVICE_ID}_dimmer") == "light.kitchen"
+        assert registry.async_get_entity_id("light", "openmixpad", f"{DEVICE_ID}_dimmer") == "light.kitchen"
     finally:
         await bedroom.stop()
         await twin.stop()

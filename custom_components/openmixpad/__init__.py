@@ -1,4 +1,4 @@
-"""The MixPad D1 integration: the dimmer's light, sensors and a subset of its settings."""
+"""The OpenMixPad integration: the dimmer's light, sensors and a subset of its settings."""
 
 from __future__ import annotations
 

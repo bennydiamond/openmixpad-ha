@@ -3,7 +3,7 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNA
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.mixpad_d1.const import DOMAIN
+from custom_components.openmixpad.const import DOMAIN
 
 from .conftest import DEVICE_ID, FakeDevice
 
