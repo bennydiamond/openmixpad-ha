@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import MixpadConfigEntry
-from .entity import MixpadEntity
+from .entity import MixpadEntity, is_switch_mode
 
 
 async def async_setup_entry(
@@ -61,6 +61,16 @@ class MixpadDimmerLight(_MixpadLight):
     _attr_name = None  # the device's main entity takes the device's name
     _group = "dimmer"
     _command = "dimmer"
+
+    # In switch mode the light is on or off at full brightness: declaring it on/off only makes Home Assistant show a
+    # plain toggle instead of a slider that could do nothing (any level above 0 would just give 100%).
+    @property
+    def supported_color_modes(self) -> set[ColorMode]:
+        return {ColorMode.ONOFF} if is_switch_mode(self.client.state) else {ColorMode.BRIGHTNESS}
+
+    @property
+    def color_mode(self) -> ColorMode:
+        return ColorMode.ONOFF if is_switch_mode(self.client.state) else ColorMode.BRIGHTNESS
 
     def __init__(self, client) -> None:
         super().__init__(client, "dimmer")

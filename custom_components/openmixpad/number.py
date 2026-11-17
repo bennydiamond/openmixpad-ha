@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import MixpadConfigEntry
-from .entity import MixpadEntity
+from .entity import DIMMER_ONLY_KEYS, MixpadEntity, is_switch_mode, remove_dimmer_only
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -97,7 +97,12 @@ NUMBERS: tuple[MixpadNumberDescription, ...] = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: MixpadConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities(MixpadNumber(entry.runtime_data, d) for d in NUMBERS)
+    client = entry.runtime_data
+    descriptions = NUMBERS
+    if is_switch_mode(client.state):  # fades and the minimum level mean nothing for a switch
+        remove_dimmer_only(hass, "number", client, DIMMER_ONLY_KEYS)
+        descriptions = tuple(d for d in NUMBERS if d.key not in DIMMER_ONLY_KEYS)
+    async_add_entities(MixpadNumber(client, d) for d in descriptions)
 
 
 class MixpadNumber(MixpadEntity, NumberEntity):

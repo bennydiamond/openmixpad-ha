@@ -136,6 +136,8 @@ class FakeDevice:
         return ws
 
     async def push(self, frame_type: str, data: Any) -> None:
+        # A client that reloaded has closed its old socket; only the open ones get the frame.
+        self.sockets = [ws for ws in self.sockets if not ws.closed]
         for ws in self.sockets:
             await ws.send_json({"type": frame_type, "data": data})
 

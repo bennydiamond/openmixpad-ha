@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo, format_mac
 from homeassistant.helpers.entity import Entity
 
@@ -19,6 +21,33 @@ def device_name(state: dict) -> str:
     Firmware from before the setting existed sends no name: the hostname stands in.
     """
     return state.get("device_name") or state.get("hostname") or "OpenMixPad"
+
+
+# The entities that only make sense while the device is a dimmer. In switch mode the light is on or off at full
+# brightness, so there is nothing to fade, no level to keep it above and no curve to shape: they are not provided at
+# all (and any left over from before are removed), and come back when the device is a dimmer again. What happens after
+# a power loss, the button timing and night mode mean the same in both modes and stay.
+DIMMER_ONLY_KEYS = frozenset({"fade_on", "fade_out", "min_on", "curve"})
+
+
+def dimmer_mode(state: dict) -> str:
+    """ "switch" or "dimmer": the mode the device reports for its light (dimmer when it says nothing)."""
+    dimmer = state.get("dimmer", {})
+    mode = dimmer.get("mode") or dimmer.get("Mode")
+    return "switch" if str(mode).lower() == "switch" else "dimmer"
+
+
+def is_switch_mode(state: dict) -> bool:
+    return dimmer_mode(state) == "switch"
+
+
+def remove_dimmer_only(hass: HomeAssistant, domain: str, client: MixpadClient, keys: set[str] | frozenset[str]) -> None:
+    """Drop the registry entries of dimmer-only entities of a platform (used while the device is in switch mode)."""
+    registry = er.async_get(hass)
+    device_id = client.state.get("device_id") or client.host
+    for key in keys:
+        if entity_id := registry.async_get_entity_id(domain, DOMAIN, f"{device_id}_{key}"):
+            registry.async_remove(entity_id)
 
 
 class MixpadEntity(Entity):

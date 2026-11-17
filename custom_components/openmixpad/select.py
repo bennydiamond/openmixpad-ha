@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import MixpadConfigEntry
-from .entity import MixpadEntity
+from .entity import DIMMER_ONLY_KEYS, MixpadEntity, is_switch_mode, remove_dimmer_only
 
 # pl7211.CurveNames in the firmware; the device refuses any other name.
 CURVES = ["led_cutin", "logarithmic", "linear", "incandescent", "high_thresh", "scurve"]
@@ -19,7 +19,11 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MixpadConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     client = entry.runtime_data
-    async_add_entities([MixpadCurveSelect(client), MixpadPowerOnSelect(client)])
+    if is_switch_mode(client.state):  # there is no curve to choose for a switch
+        remove_dimmer_only(hass, "select", client, DIMMER_ONLY_KEYS)
+        async_add_entities([MixpadPowerOnSelect(client)])
+    else:
+        async_add_entities([MixpadCurveSelect(client), MixpadPowerOnSelect(client)])
 
 
 class MixpadCurveSelect(MixpadEntity, SelectEntity):
