@@ -7,8 +7,9 @@ nothing. Each sensor has a *minimum* and a *maximum* interval (settings of the d
 * never sooner than the minimum interval after the last report, however big the change: a reading that arrives
   sooner is held, and goes out (with the latest value) as soon as the minimum has passed;
 * at once, once that minimum has passed, when it is more than the deadband away from the value last reported. The
-  deadband is the larger of a *minimum delta* (in the sensor's own unit) and a *percentage* of the value, so it grows
-  with the load: 0.02 W is a lot at 1 W and nothing at 100 W. Both are settings of the device;
+  deadband is the larger of a *minimum delta* (in the sensor's own unit, a setting of the device) and, for power,
+  voltage, current and illuminance, a built-in *percentage* of the value, so it grows with the load: 0.02 W is a lot
+  at 1 W and nothing at 100 W;
 * otherwise, if it differs at all, once the maximum interval has passed since the last report, so that no change is
   lost however small. The interval counts from the last report, small or big;
 * never, if it is the same as the value already reported.
@@ -94,16 +95,14 @@ def intervals(state: dict, sensor: str) -> tuple[float, float]:
 
 
 def deadband(state: dict, sensor: str, default: Deadband) -> Deadband:
-    """The deadband the device is set to for a sensor: `<sensor>_delta` (unit of the sensor) and `_delta_pct` (%).
+    """The deadband for a sensor: the device's `<sensor>_delta` (in the sensor's unit) as the floor, and the built-in
+    percentage of `default` (not a setting) as the share of the value.
 
-    What is missing or unreadable (firmware from before the settings) falls back to `default`.
+    A delta that is missing or unreadable (firmware from before the setting) falls back to the default's.
     """
     cfg = state.get("config", {}).get("homeassistant", {})
-
-    def number(key: str, fallback: float) -> float:
-        try:
-            return max(float(cfg[f"{sensor}_{key}"]), 0.0)
-        except KeyError, TypeError, ValueError:
-            return fallback
-
-    return Deadband(floor=number("delta", default.floor), relative=number("delta_pct", default.relative * 100) / 100)
+    try:
+        floor = max(float(cfg[f"{sensor}_delta"]), 0.0)
+    except KeyError, TypeError, ValueError:
+        floor = default.floor
+    return Deadband(floor=floor, relative=default.relative)

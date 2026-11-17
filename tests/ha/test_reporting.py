@@ -127,17 +127,19 @@ def test_the_intervals_come_from_the_devices_config() -> None:
     assert intervals({"config": {"homeassistant": {"power_min_sec": "50", "power_max_sec": "20"}}}, "power") == (20, 20)
 
 
-def test_the_deadband_comes_from_the_devices_config_and_falls_back_to_the_default() -> None:
-    cfg = {"config": {"homeassistant": {"power_delta": "0.5", "power_delta_pct": "2", "voltage_delta": "1"}}}
-    assert deadband({}, "power", POWER) == POWER  # firmware from before the settings
-    assert deadband(cfg, "power", POWER) == Deadband(floor=0.5, relative=0.02)
-    # Only the delta is set: the percentage keeps the default's.
+def test_the_floor_comes_from_the_devices_config_and_the_percentage_stays_built_in() -> None:
+    cfg = {"config": {"homeassistant": {"power_delta": "0.5", "voltage_delta": "1"}}}
+    assert deadband({}, "power", POWER) == POWER  # firmware from before the setting
+    # The device sets the floor; the percentage is the built-in one, not a setting.
+    assert deadband(cfg, "power", POWER) == Deadband(floor=0.5, relative=0.01)
     assert deadband(cfg, "voltage", Deadband(floor=0.2, relative=0.005)) == Deadband(floor=1.0, relative=0.005)
-    junk = {"config": {"homeassistant": {"power_delta": "lots", "power_delta_pct": ""}}}
+    junk = {"config": {"homeassistant": {"power_delta": "lots"}}}
     assert deadband(junk, "power", POWER) == POWER
-    # 0 and 0: every change counts
-    zero = {"config": {"homeassistant": {"power_delta": "0", "power_delta_pct": "0"}}}
-    assert deadband(zero, "power", POWER) == Deadband(floor=0.0, relative=0.0)
+    # A percentage sent by older firmware is ignored.
+    assert deadband({"config": {"homeassistant": {"power_delta_pct": "50"}}}, "power", POWER) == POWER
+    # 0: every change counts (for a sensor with no built-in share)
+    zero = {"config": {"homeassistant": {"wifi_signal_delta": "0"}}}
+    assert deadband(zero, "wifi_signal", Deadband(floor=3.0)) == Deadband(floor=0.0, relative=0.0)
 
 
 def test_the_minimum_delta_decides_what_is_reported_at_once() -> None:
@@ -151,10 +153,10 @@ def test_the_minimum_delta_decides_what_is_reported_at_once() -> None:
     assert r.offer(12.001, 3, 0, 30, Deadband(floor=0.0))
 
 
-def test_the_percentage_part_makes_the_delta_follow_the_load() -> None:
+def test_the_built_in_share_makes_the_threshold_follow_the_load() -> None:
     band = Deadband(floor=0.5, relative=0.10)
     assert band.margin(1.0) == 0.5  # the floor wins at a small value
-    assert band.margin(100.0) == pytest.approx(10.0)  # 10% wins at a large one
+    assert band.margin(100.0) == pytest.approx(10.0)  # the share wins at a large one
     r = Reporter(band)
     r.offer(100.0, 0, 0, 30)
     assert not r.offer(105.0, 1, 0, 30)
@@ -309,9 +311,7 @@ async def test_the_minimum_delta_is_the_devices_setting_and_changes_live(
     await _setup(hass, entry)
     power = "sensor.kitchen_power"
 
-    await device.push(
-        "config", {"namespace": "homeassistant", "settings": {"power_delta": "5", "power_delta_pct": "0"}}
-    )
+    await device.push("config", {"namespace": "homeassistant", "settings": {"power_delta": "5"}})
     await device.push("sensors", _frame(device, active_power_w=46.0))  # a 4 W move: under the 5 W delta, so held
     await settle(hass)
     assert hass.states.get(power).state == "42"

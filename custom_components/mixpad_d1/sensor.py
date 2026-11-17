@@ -136,9 +136,9 @@ async def async_setup_entry(
 
 # How far a reading must move from the one last reported to be reported at once; a smaller change waits for the
 # maximum interval (see reporting.py). The margin is the larger of the floor and a share of the value, so it follows
-# the load. These are only the values used when the device does not send its own settings (they are the device's
-# defaults, configd's haSensors). Sensors not listed (the conduction percentage follows the brightness) are
-# reported on every change.
+# the load. The share is built in; the floor is the device's `<sensor>_delta` setting, and the value here is only used
+# when the device does not send one (it is the device's default, configd's haSensors). Sensors not listed (the
+# conduction percentage follows the brightness) are reported on every change.
 DEADBANDS: dict[str, Deadband] = {
     "power": Deadband(floor=0.02, relative=0.01),  # W: 0.02 W at a dimmed bulb, 1 W at 100 W
     "voltage": Deadband(floor=0.2, relative=0.005),  # V: the mains moves a few tenths from one sample to the next
