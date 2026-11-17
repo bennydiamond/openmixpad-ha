@@ -19,6 +19,8 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     light = hass.states.get("light.kitchen")
     assert light.state == STATE_ON and light.attributes["brightness"] == 191
     assert hass.states.get("light.kitchen_screen_backlight").state == STATE_ON
+    # The light's own name ("Reading lamp", shown on the LCD) is not what the ids are built from.
+    assert hass.states.get("light.reading_lamp") is None
     assert hass.states.get("sensor.kitchen_voltage").state == "118"
     assert hass.states.get("sensor.kitchen_power").state == "42"
     assert hass.states.get("sensor.kitchen_illuminance").state == "37.8"
@@ -149,7 +151,7 @@ async def test_button_events_fire_only_for_gestures(hass: HomeAssistant, device:
 
 
 async def test_two_devices_get_distinct_entity_ids(hass: HomeAssistant, device: FakeDevice, entry) -> None:
-    """Entity ids start with the light's name on the device, so two rooms are told apart; a second unit that
+    """Entity ids start with the device name, so two rooms are told apart; a second unit that
     was given the same name still gets its own ids (Home Assistant adds _2) because unique ids come from the
     device id, not the name."""
     from homeassistant.helpers import entity_registry as er

@@ -12,11 +12,13 @@ from .const import DOMAIN
 def device_name(state: dict) -> str:
     """The name of the device, and so the start of every entity id (light.<name>, sensor.<name>_voltage).
 
-    It is the name given to the light on the device itself (the one on its touch screen, "Living Room"), which
-    is what tells units apart; every unit has the same hostname by default. Home Assistant only reads the name
-    when an entity is first registered, so renaming the light later renames the device but not the ids.
+    It is the device name set in the System & Time tab of the device's web console; when none is set the device
+    names itself OpenMixPad-<last three bytes of its MAC>, so two units never share one by default. It is not the
+    light's name, which is what the touch screen shows. Home Assistant fixes an entity id when the entity is first
+    registered, so renaming the device later renames it in Home Assistant but leaves the existing ids alone.
+    Firmware from before the setting existed sends no name: the hostname stands in.
     """
-    return state.get("config", {}).get("dimmer", {}).get("name") or state.get("hostname") or "MixPad D1"
+    return state.get("device_name") or state.get("hostname") or "MixPad D1"
 
 
 class MixpadEntity(Entity):

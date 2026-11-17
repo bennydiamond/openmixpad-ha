@@ -17,7 +17,7 @@ async def _start(hass: HomeAssistant, **data):
 async def test_creates_entry(hass: HomeAssistant, device: FakeDevice) -> None:
     result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Kitchen"  # what the light is called on the device
+    assert result["title"] == "Kitchen"  # the device name from System & Time
     assert result["context"]["unique_id"] == DEVICE_ID
 
 

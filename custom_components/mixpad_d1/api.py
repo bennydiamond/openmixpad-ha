@@ -35,23 +35,17 @@ async def async_get_info(
     port: int,
     headers: dict[str, str] | None,
 ) -> dict[str, Any]:
-    """`GET /api/info`, the discovery manifest, plus `name`: what the light is called on the device."""
-    base = f"http://{host}:{port}/api"
+    """Fetch `GET /api/info`, the discovery manifest (device id, model, and the device's name)."""
     try:
-        async with session.get(f"{base}/info", headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+        async with session.get(
+            f"http://{host}:{port}/api/info",
+            headers=headers,
+            timeout=aiohttp.ClientTimeout(total=8),
+        ) as resp:
             if resp.status == 401:
                 raise MixpadAuthError("credentials rejected")
             resp.raise_for_status()
-            info = await resp.json()
-        # The light's name is in the config namespace; failing to read it is not worth failing the setup for.
-        try:
-            async with session.get(
-                f"{base}/config/dimmer", headers=headers, timeout=aiohttp.ClientTimeout(total=8)
-            ) as resp:
-                info["name"] = (await resp.json())["settings"]["name"] if resp.status == 200 else None
-        except aiohttp.ClientError, TimeoutError, ValueError, KeyError:
-            info["name"] = None
-        return info
+            return await resp.json()
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
         raise MixpadError(str(err)) from err
 

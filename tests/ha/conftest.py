@@ -79,7 +79,7 @@ class FakeDevice:
     def __init__(self, device_id: str = DEVICE_ID, name: str = "Kitchen") -> None:
         self.state = copy.deepcopy(STATE)
         self.state["device_id"] = device_id
-        self.state["config"]["dimmer"]["name"] = name
+        self.state["device_name"] = name
         self.commands: list[dict[str, Any]] = []
         self.sockets: list[web.WebSocketResponse] = []
         self.password: str | None = None
@@ -98,15 +98,18 @@ class FakeDevice:
     async def info(self, request: web.Request) -> web.Response:
         if not self._authorised(request):
             return web.Response(status=401)
-        return web.json_response({"device_id": self.state["device_id"], "model": "MixPad D1", "manufacturer": "Orvibo"})
-
-    async def config_dimmer(self, request: web.Request) -> web.Response:
-        return web.json_response({"namespace": "dimmer", "settings": self.state["config"]["dimmer"]})
+        return web.json_response(
+            {
+                "device_id": self.state["device_id"],
+                "device_name": self.state["device_name"],
+                "model": "MixPad D1",
+                "manufacturer": "Orvibo",
+            }
+        )
 
     async def start(self) -> FakeDevice:
         app = web.Application()
         app.router.add_get("/api/info", self.info)
-        app.router.add_get("/api/config/dimmer", self.config_dimmer)
         app.router.add_get("/api/ws", self.ws)
         self.server = TestServer(app, host="127.0.0.1")
         await self.server.start_server()
