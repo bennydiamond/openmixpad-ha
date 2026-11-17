@@ -34,4 +34,12 @@ Commit a change here first, then commit the new submodule pointer in the firmwar
 
 ## License
 
-No license has been chosen yet; until one is added, all rights reserved.
+Copyright (C) 2026 bennydiamond (https://github.com/bennydiamond)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version (`GPL-3.0-or-later`). It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See [`LICENSE`](LICENSE) for the full text.
+
+The firmware this integration talks to is a separate work under its own license (see its repository).
