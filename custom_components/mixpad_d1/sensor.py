@@ -24,8 +24,9 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import MixpadConfigEntry
+from . import MixpadConfigEntry, reporting
 from .entity import MixpadEntity
+from .reporting import Deadband, Reporter
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -133,14 +134,67 @@ async def async_setup_entry(
     async_add_entities(MixpadSensor(entry.runtime_data, d) for d in SENSORS)
 
 
+# How far a reading must move from the one last reported to be reported at once; a smaller change waits for the
+# refresh interval (see reporting.py). The margin is the larger of the floor and a share of the value, so it follows
+# the load. Sensors not listed (the conduction percentage follows the brightness) are reported on every change.
+DEADBANDS: dict[str, Deadband] = {
+    "power": Deadband(floor=0.02, relative=0.01),  # W: 0.02 W at a dimmed bulb, 1 W at 100 W
+    "voltage": Deadband(floor=0.2, relative=0.005),  # V: the mains moves a few tenths from one sample to the next
+    "current": Deadband(floor=0.005, relative=0.02),  # A: derived from power and voltage, so it jitters with them
+    "energy_today": Deadband(floor=0.001),  # kWh: a watt-hour
+    "energy_total": Deadband(floor=0.001),  # kWh
+    "illuminance": Deadband(floor=1.0, relative=0.10),  # lx: the room's light changes by large factors
+    "wifi_signal": Deadband(floor=3.0),  # dBm: it wanders by a few dB on its own
+    "soc_temperature": Deadband(floor=1.0),  # degrees C
+}
+
+
 class MixpadSensor(MixpadEntity, SensorEntity):
     entity_description: MixpadSensorDescription
 
     def __init__(self, client, description: MixpadSensorDescription) -> None:
         super().__init__(client, description.key)
         self.entity_description = description
+        deadband = DEADBANDS.get(description.key)
+        self._reporter = Reporter(deadband) if deadband else None
+        self._reported: Any = None
+        self._was_available: bool | None = None
+
+    def _raw_value(self) -> Any:
+        d = self.entity_description
+        return self.client.state.get("sensors", {}).get(d.group, {}).get(d.field)
 
     @property
     def native_value(self) -> Any:
-        d = self.entity_description
-        return self.client.state.get("sensors", {}).get(d.group, {}).get(d.field)
+        # What was last reported, not what the device last said: see reporting.py.
+        return self._raw_value() if self._reporter is None else self._reported
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._reporter is not None and self.available:
+            self._offer()  # the first value is reported at once
+
+    def _offer(self) -> bool:
+        """Offer the device's latest reading to the reporting rule; True when it is to be reported."""
+        raw = self._raw_value()
+        value = float(raw) if isinstance(raw, int | float) else None
+        if self._reporter.offer(value, reporting.monotonic(), reporting.refresh_seconds(self.client.state)):
+            self._reported = raw if value is not None else None  # the device's own number, not a float copy
+            return True
+        return False
+
+    def _on_client_update(self) -> None:
+        if self._reporter is None:
+            super()._on_client_update()
+            return
+        available = self.available
+        if not available:
+            # Gone: forget what was reported, so the first reading after the device is back is reported.
+            self._reporter.reset()
+            self._reported = None
+            changed = False
+        else:
+            changed = self._offer()
+        if changed or available != self._was_available:
+            self._was_available = available
+            self.async_write_ha_state()

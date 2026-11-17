@@ -45,5 +45,9 @@ class MixpadEntity(Entity):
     def available(self) -> bool:
         return self.client.connected
 
+    def _on_client_update(self) -> None:
+        """The device sent something (or the link went up or down): write the state. Sensors override this."""
+        self.async_write_ha_state()
+
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self.client.add_listener(self.async_write_ha_state))
+        self.async_on_remove(self.client.add_listener(self._on_client_update))
