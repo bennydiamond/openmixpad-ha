@@ -3,10 +3,10 @@
   "name": "OpenMixPad",
   "codeowners": ["@bennydiamond"],
   "config_flow": true,
-  "documentation": "https://github.com/bennydiamond/mixpad_rea",
+  "documentation": "https://github.com/bennydiamond/openmixpad-ha",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/bennydiamond/mixpad_rea/issues",
+  "issue_tracker": "https://github.com/bennydiamond/openmixpad-ha/issues",
   "requirements": [],
   "version": "0.1.0"
 }
