@@ -84,6 +84,12 @@ class FakeDevice:
         self.sockets: list[web.WebSocketResponse] = []
         self.password: str | None = None
         self.silent = False  # when True, stop answering (simulates a dead link)
+        # The Home Assistant association, as the real device keeps it (config namespace ha_link).
+        self.association: dict[str, str] | None = None
+        self.hellos: list[str] = []  # the instance ids that said ha.hello
+        self.dissociate_calls: list[dict[str, Any]] = []  # POST /api/ha/dissociate bodies
+        self.ha_support = True  # False: firmware from before associations existed
+        self.dissociate_status = 200
         self.server: TestServer | None = None
 
     def _authorised(self, request: web.Request) -> bool:
@@ -98,19 +104,56 @@ class FakeDevice:
     async def info(self, request: web.Request) -> web.Response:
         if not self._authorised(request):
             return web.Response(status=401)
+        link = self.association or {}
         return web.json_response(
             {
                 "device_id": self.state["device_id"],
                 "device_name": self.state["device_name"],
                 "model": "MixPad D1",
                 "manufacturer": "Orvibo",
+                "ha_instance_id": link.get("instance_id", ""),
+                "ha_instance_name": link.get("instance_name", ""),
             }
         )
+
+    def _sync_link(self) -> None:
+        link = self.association or {}
+        self.state["config"]["ha_link"] = {
+            "instance_id": link.get("instance_id", ""),
+            "instance_name": link.get("instance_name", ""),
+        }
+
+    async def dissociate(self, request: web.Request) -> web.Response:
+        """POST /api/ha/dissociate: Home Assistant says it removed the device."""
+        body = await request.json()
+        self.dissociate_calls.append(body)
+        if self.dissociate_status != 200:
+            return web.json_response({"error": "refused"}, status=self.dissociate_status)
+        if self.association and body.get("instance_id") == self.association["instance_id"]:
+            self.association = None
+            self._sync_link()
+        return web.json_response({"ok": True})
+
+    def _ha_command(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        if not self.ha_support:
+            return {"type": "result", "id": cmd.get("id"), "ok": False, "error": f'unknown command "{cmd["cmd"]}"'}
+        if cmd["cmd"] == "ha.hello":
+            self.hellos.append(cmd["instance_id"])
+        elif cmd["cmd"] == "ha.associate":
+            current = self.association
+            if current and current["instance_id"] != cmd["instance_id"]:
+                who = current["instance_name"] or current["instance_id"]
+                err = f"this device is associated with another Home Assistant ({who})"
+                return {"type": "result", "id": cmd.get("id"), "ok": False, "error": err}
+            self.association = {"instance_id": cmd["instance_id"], "instance_name": cmd.get("instance_name", "")}
+            self._sync_link()
+        return {"type": "result", "id": cmd.get("id"), "ok": True, "result": {}}
 
     async def start(self) -> FakeDevice:
         app = web.Application()
         app.router.add_get("/api/info", self.info)
         app.router.add_get("/api/ws", self.ws)
+        app.router.add_post("/api/ha/dissociate", self.dissociate)
         self.server = TestServer(app, host="127.0.0.1")
         await self.server.start_server()
         return self
@@ -125,11 +168,15 @@ class FakeDevice:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         self.sockets.append(ws)
+        self._sync_link()
         await ws.send_json({"type": "state", "data": self.state})
         async for msg in ws:
             if msg.type is not WSMsgType.TEXT or self.silent:
                 continue
             cmd = msg.json()
+            if str(cmd.get("cmd", "")).startswith("ha."):
+                await ws.send_json(self._ha_command(cmd))
+                continue
             if cmd.get("cmd") != "ping":
                 self.commands.append(cmd)
             await ws.send_json({"type": "result", "id": cmd.get("id"), "ok": True, "result": {}})

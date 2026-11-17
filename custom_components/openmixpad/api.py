@@ -25,6 +25,10 @@ class MixpadError(Exception):
     """The device could not be reached or refused a command."""
 
 
+class MixpadAssociationError(MixpadError):
+    """The device is associated with another Home Assistant."""
+
+
 class MixpadAuthError(MixpadError):
     """The device wants credentials we do not have (HTTP 401)."""
 
@@ -63,11 +67,23 @@ class MixpadClient:
         host: str,
         port: int,
         headers: dict[str, str] | None,
+        instance_id: str = "",
+        instance_name: str = "",
     ) -> None:
         self._session = session
         self.host = host
         self.port = port
         self._headers = headers
+        # Which Home Assistant this is: the device keeps it as the association, and tells it apart from a browser.
+        self._instance_id = instance_id
+        self._instance_name = instance_name
+        # Called when the user asks, in the device's web console, to remove the association; the integration then
+        # deletes the device from Home Assistant, which tells the device back.
+        self.on_dissociate_request: Callable[[], None] | None = None
+        # The name of the Home Assistant that has the device, when it is not this one.
+        self.association_conflict: str | None = None
+        self._started = False
+        self._background: set[asyncio.Task] = set()
         self.state: dict[str, Any] = {}
         self.connected = False
         self._ws: aiohttp.ClientWebSocketResponse | None = None
@@ -86,11 +102,60 @@ class MixpadClient:
         try:
             async with asyncio.timeout(timeout):
                 await self._first_state.wait()
+            await self._ensure_association()
         except TimeoutError as err:
             await self.async_stop()
             raise MixpadError("no state received from the device") from err
+        except MixpadError:
+            await self.async_stop()
+            raise
+        self._started = True
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _ensure_association(self) -> None:
+        """Make the device associated with this Home Assistant, or raise if it is with another one.
+
+        An empty association is filled in: that is the first enrolment, and also a Home Assistant that still has the
+        device taking it back after the user removed the association on the device while it was away.
+        """
+        link = self.state.get("config", {}).get("ha_link", {})
+        current, current_name = link.get("instance_id", ""), link.get("instance_name", "")
+        if not self._instance_id or (current == self._instance_id and current_name == self._instance_name):
+            return
+        if current and current != self._instance_id:
+            raise MixpadAssociationError(current_name or current)
+        try:
+            await self.async_command(
+                cmd="ha.associate", instance_id=self._instance_id, instance_name=self._instance_name
+            )
+        except MixpadError as err:
+            if "unknown command" in str(err):
+                return  # firmware from before associations existed
+            if "another Home Assistant" in str(err):
+                raise MixpadAssociationError(str(err)) from err
+            raise
+
+    async def _reassociate(self) -> None:
+        """After a reconnect: the device may have lost the association meanwhile (removed on the device)."""
+        try:
+            await self._ensure_association()
+            if self.association_conflict:
+                self.association_conflict = None
+                self._notify()
+        except MixpadAssociationError as err:
+            _LOGGER.error("MixPad %s is associated with another Home Assistant (%s)", self.host, err)
+            self.association_conflict = str(err)
+            self._notify()
+        except MixpadError as err:
+            _LOGGER.debug("MixPad %s: could not check the association: %s", self.host, err)
 
     async def async_stop(self) -> None:
+        for background in list(self._background):
+            background.cancel()
         task, self._task = self._task, None
         if task:
             task.cancel()
@@ -127,6 +192,9 @@ class MixpadClient:
                 ) as ws:
                     self._ws = ws
                     delay = RECONNECT_MIN
+                    if self._instance_id:
+                        # Tell the device this connection is Home Assistant (it is what turns its pill green).
+                        await ws.send_json({"cmd": "ha.hello", "instance_id": self._instance_id})
                     await self._serve(ws)
             except (aiohttp.ClientError, TimeoutError, OSError) as err:
                 _LOGGER.debug("MixPad %s: %s", self.host, err)
@@ -174,11 +242,18 @@ class MixpadClient:
                 else:
                     fut.set_exception(MixpadError(msg.get("error", "command failed")))
             return
+        if kind == "ha_dissociate":
+            # The user pressed "Remove association" in the device's web console.
+            if self.on_dissociate_request:
+                self.on_dissociate_request()
+            return
         if not isinstance(data, dict):
             return
         if kind == "state":
             self.state = data
             self._first_state.set()
+            if self._started:  # a reconnect: the association may have changed while the device was away
+                self._spawn(self._reassociate())
         elif kind == "sensors":
             self.state["sensors"] = data
             # The sensors frame carries the dimmer, display and button maps too.

@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.helpers import instance_id
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import auth_from
@@ -34,6 +35,13 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(info["device_id"])
                 self._abort_if_unique_id_configured(updates=user_input)
+                # A device belongs to one Home Assistant: leave one that another has enrolled alone.
+                linked = info.get("ha_instance_id") or ""
+                if linked and linked != await instance_id.async_get(self.hass):
+                    return self.async_abort(
+                        reason="associated_elsewhere",
+                        description_placeholders={"instance": info.get("ha_instance_name") or linked},
+                    )
                 return self.async_create_entry(title=info.get("device_name") or "OpenMixPad", data=user_input)
 
         return self.async_show_form(

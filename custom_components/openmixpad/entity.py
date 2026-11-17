@@ -72,7 +72,8 @@ class MixpadEntity(Entity):
 
     @property
     def available(self) -> bool:
-        return self.client.connected
+        # Not while the device belongs to another Home Assistant: it is not ours to show.
+        return self.client.connected and not self.client.association_conflict
 
     def _on_client_update(self) -> None:
         """The device sent something (or the link went up or down): write the state. Sensors override this."""

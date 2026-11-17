@@ -20,7 +20,8 @@
       "invalid_auth": "The device rejected the user name or password."
     },
     "abort": {
-      "already_configured": "This OpenMixPad device is already set up."
+      "already_configured": "This OpenMixPad device is already set up.",
+      "associated_elsewhere": "This device is associated with another Home Assistant ({instance}). Remove the association in the device's web console (Home Assistant tab) first."
     }
   },
   "entity": {
