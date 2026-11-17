@@ -44,7 +44,7 @@ SENSORS: tuple[MixpadSensorDescription, ...] = (
         device_class=SensorDeviceClass.VOLTAGE,
         state_class=MEASUREMENT,
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
-        suggested_display_precision=0,
+        suggested_display_precision=1,
     ),
     MixpadSensorDescription(
         key="power",
@@ -53,7 +53,7 @@ SENSORS: tuple[MixpadSensorDescription, ...] = (
         device_class=SensorDeviceClass.POWER,
         state_class=MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT,
-        suggested_display_precision=0,
+        suggested_display_precision=2,
     ),
     MixpadSensorDescription(
         key="current",
