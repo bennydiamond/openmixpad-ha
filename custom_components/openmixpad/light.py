@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import EventEntityRegistryUpdatedData, async_track_entity_registry_updated_event
 
 from . import MixpadConfigEntry
+from .api import MixpadError
 from .entity import MixpadEntity, is_switch_mode
+from .mdi import resolve_mdi_svg_path
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -74,6 +81,68 @@ class MixpadDimmerLight(_MixpadLight):
 
     def __init__(self, client) -> None:
         super().__init__(client, "dimmer")
+        self._was_connected = client.connected
+        self._last_pushed_icon: str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.client.on_icon_request = self._on_icon_request
+        self.async_on_remove(
+            async_track_entity_registry_updated_event(self.hass, self.entity_id, self._on_registry_updated)
+        )
+        await self._async_sync_icon(force=True)
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self.client.on_icon_request == self._on_icon_request:
+            self.client.on_icon_request = None
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def _on_icon_request(self) -> None:
+        self.hass.async_create_task(self._async_sync_icon(force=True, clear_if_empty=True))
+
+    def _on_client_update(self) -> None:
+        super()._on_client_update()
+        connected = self.available
+        if connected and not self._was_connected:
+            self.hass.async_create_task(self._async_sync_icon(force=True))
+        self._was_connected = connected
+
+    @callback
+    def _on_registry_updated(self, _event: Event[EventEntityRegistryUpdatedData]) -> None:
+        self.hass.async_create_task(self._async_sync_icon(force=False))
+
+    def _configured_icon(self) -> str:
+        entry = er.async_get(self.hass).async_get(self.entity_id)
+        if entry and entry.icon:
+            return entry.icon.strip()
+        state = self.hass.states.get(self.entity_id)
+        if state:
+            icon = state.attributes.get("icon")
+            if isinstance(icon, str) and icon.strip():
+                return icon.strip()
+        return ""
+
+    async def _async_sync_icon(self, *, force: bool, clear_if_empty: bool = False) -> None:
+        if not self.available:
+            return
+        icon = self._configured_icon()
+        if not force and icon == self._last_pushed_icon:
+            return
+        svg = resolve_mdi_svg_path(icon)
+        target_icon = icon if svg else ""
+        if not target_icon and not self._last_pushed_icon and force and not clear_if_empty:
+            self._last_pushed_icon = ""
+            return
+        try:
+            await self.client.async_command(
+                cmd="config.set",
+                namespace="dimmer",
+                settings={"icon": target_icon, "icon_svg": svg},
+            )
+            self._last_pushed_icon = target_icon
+        except MixpadError as err:
+            _LOGGER.debug("MixPad %s: could not push light icon: %s", self.client.host, err)
 
 
 class MixpadDisplayLight(_MixpadLight):

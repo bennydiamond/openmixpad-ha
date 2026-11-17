@@ -80,6 +80,7 @@ class MixpadClient:
         # Called when the user asks, in the device's web console, to remove the association; the integration then
         # deletes the device from Home Assistant, which tells the device back.
         self.on_dissociate_request: Callable[[], None] | None = None
+        self.on_icon_request: Callable[[], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
         self._started = False
@@ -246,6 +247,11 @@ class MixpadClient:
             # The user pressed "Remove association" in the device's web console.
             if self.on_dissociate_request:
                 self.on_dissociate_request()
+            return
+        if kind == "ha_request_icon":
+            # The user pressed "Request icon" in the device's web console.
+            if self.on_icon_request:
+                self.on_icon_request()
             return
         if not isinstance(data, dict):
             return
