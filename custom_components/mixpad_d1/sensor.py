@@ -135,8 +135,10 @@ async def async_setup_entry(
 
 
 # How far a reading must move from the one last reported to be reported at once; a smaller change waits for the
-# refresh interval (see reporting.py). The margin is the larger of the floor and a share of the value, so it follows
-# the load. Sensors not listed (the conduction percentage follows the brightness) are reported on every change.
+# maximum interval (see reporting.py). The margin is the larger of the floor and a share of the value, so it follows
+# the load. These are only the values used when the device does not send its own settings (they are the device's
+# defaults, configd's haSensors). Sensors not listed (the conduction percentage follows the brightness) are
+# reported on every change.
 DEADBANDS: dict[str, Deadband] = {
     "power": Deadband(floor=0.02, relative=0.01),  # W: 0.02 W at a dimmed bulb, 1 W at 100 W
     "voltage": Deadband(floor=0.2, relative=0.005),  # V: the mains moves a few tenths from one sample to the next
@@ -191,8 +193,10 @@ class MixpadSensor(MixpadEntity, SensorEntity):
         """Offer the device's latest reading to the reporting rule; True when it is to be reported."""
         raw = self._raw_value()
         value = float(raw) if isinstance(raw, int | float) else None
-        lo, hi = reporting.intervals(self.client.state, SETTINGS_NAME[self.entity_description.key])
-        if self._reporter.offer(value, reporting.monotonic(), lo, hi):
+        name = SETTINGS_NAME[self.entity_description.key]
+        lo, hi = reporting.intervals(self.client.state, name)
+        band = reporting.deadband(self.client.state, name, DEADBANDS[self.entity_description.key])
+        if self._reporter.offer(value, reporting.monotonic(), lo, hi, band):
             self._reported = raw if value is not None else None  # the device's own number, not a float copy
             return True
         return False

@@ -7,8 +7,8 @@ nothing. Each sensor has a *minimum* and a *maximum* interval (settings of the d
 * never sooner than the minimum interval after the last report, however big the change: a reading that arrives
   sooner is held, and goes out (with the latest value) as soon as the minimum has passed;
 * at once, once that minimum has passed, when it is more than the deadband away from the value last reported. The
-  deadband grows with the value (a percentage of it, never less than a small fixed floor), so 0.02 W is a lot at
-  1 W and nothing at 100 W;
+  deadband is the larger of a *minimum delta* (in the sensor's own unit) and a *percentage* of the value, so it grows
+  with the load: 0.02 W is a lot at 1 W and nothing at 100 W. Both are settings of the device;
 * otherwise, if it differs at all, once the maximum interval has passed since the last report, so that no change is
   lost however small. The interval counts from the last report, small or big;
 * never, if it is the same as the value already reported.
@@ -47,8 +47,14 @@ class Reporter:
         """Forget what was reported (the device went away): the next reading is reported."""
         self.reported = None
 
-    def offer(self, value: float | None, now: float, min_sec: float, max_sec: float) -> bool:
-        """Say whether this reading is to be reported now; if it is, remember it as the last one."""
+    def offer(
+        self, value: float | None, now: float, min_sec: float, max_sec: float, deadband: Deadband | None = None
+    ) -> bool:
+        """Say whether this reading is to be reported now; if it is, remember it as the last one.
+
+        `deadband` is the one in force now (the settings can change while the sensor runs); without it, the one the
+        reporter was made with.
+        """
         if value is None:
             changed = self.reported is not None
             self.reported = None
@@ -60,7 +66,7 @@ class Reporter:
         since = now - self._reported_at
         if since < min_sec:
             return False
-        if abs(value - self.reported) >= self.deadband.margin(self.reported) or since >= max_sec:
+        if abs(value - self.reported) >= (deadband or self.deadband).margin(self.reported) or since >= max_sec:
             return self._report(value, now)
         return False
 
@@ -85,3 +91,19 @@ def intervals(state: dict, sensor: str) -> tuple[float, float]:
 
     lo, hi = number("min", DEFAULT_MIN_SEC), number("max", DEFAULT_MAX_SEC)
     return min(lo, hi), hi
+
+
+def deadband(state: dict, sensor: str, default: Deadband) -> Deadband:
+    """The deadband the device is set to for a sensor: `<sensor>_delta` (unit of the sensor) and `_delta_pct` (%).
+
+    What is missing or unreadable (firmware from before the settings) falls back to `default`.
+    """
+    cfg = state.get("config", {}).get("homeassistant", {})
+
+    def number(key: str, fallback: float) -> float:
+        try:
+            return max(float(cfg[f"{sensor}_{key}"]), 0.0)
+        except KeyError, TypeError, ValueError:
+            return fallback
+
+    return Deadband(floor=number("delta", default.floor), relative=number("delta_pct", default.relative * 100) / 100)
