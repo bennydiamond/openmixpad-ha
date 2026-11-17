@@ -1,15 +1,17 @@
 """Which readings of a sensor are reported to Home Assistant, and when.
 
 A sensor that jitters by a hundredth of a watt would make Home Assistant record a new state every few seconds, for
-nothing. So a reading is reported:
+nothing. Each sensor has a *minimum* and a *maximum* interval (settings of the device, in the web console) and a
+*deadband*. A reading is reported:
 
-* at once when it is more than a *deadband* away from the value last reported. The deadband grows with the value
-  (a percentage of it, never less than a small fixed floor), so 0.02 W is a lot at 1 W and nothing at 100 W;
-* otherwise, if it differs at all, once the *refresh interval* has passed since the last report, so that no change
-  is lost however small;
+* never sooner than the minimum interval after the last report, however big the change: a reading that arrives
+  sooner is held, and goes out (with the latest value) as soon as the minimum has passed;
+* at once, once that minimum has passed, when it is more than the deadband away from the value last reported. The
+  deadband grows with the value (a percentage of it, never less than a small fixed floor), so 0.02 W is a lot at
+  1 W and nothing at 100 W;
+* otherwise, if it differs at all, once the maximum interval has passed since the last report, so that no change is
+  lost however small. The interval counts from the last report, small or big;
 * never, if it is the same as the value already reported.
-
-The refresh interval is a setting of the device (`homeassistant.sensor_refresh_sec`, in the web console).
 """
 
 from __future__ import annotations
@@ -17,7 +19,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from time import monotonic  # noqa: F401  (the sensors read the clock from here, and tests replace it)
 
-DEFAULT_REFRESH_SEC = 30.0
+# Used when the device does not send its settings (firmware from before they existed).
+DEFAULT_MIN_SEC = 0.0
+DEFAULT_MAX_SEC = 30.0
 
 
 @dataclass(frozen=True)
@@ -43,7 +47,7 @@ class Reporter:
         """Forget what was reported (the device went away): the next reading is reported."""
         self.reported = None
 
-    def offer(self, value: float | None, now: float, refresh_sec: float) -> bool:
+    def offer(self, value: float | None, now: float, min_sec: float, max_sec: float) -> bool:
         """Say whether this reading is to be reported now; if it is, remember it as the last one."""
         if value is None:
             changed = self.reported is not None
@@ -53,9 +57,10 @@ class Reporter:
             return self._report(value, now)
         if value == self.reported:
             return False
-        if abs(value - self.reported) >= self.deadband.margin(self.reported):
-            return self._report(value, now)
-        if now - self._reported_at >= refresh_sec:
+        since = now - self._reported_at
+        if since < min_sec:
+            return False
+        if abs(value - self.reported) >= self.deadband.margin(self.reported) or since >= max_sec:
             return self._report(value, now)
         return False
 
@@ -64,10 +69,19 @@ class Reporter:
         return True
 
 
-def refresh_seconds(state: dict) -> float:
-    """The refresh interval the device is set to, from its `homeassistant` config (30 s when absent)."""
-    raw = state.get("config", {}).get("homeassistant", {}).get("sensor_refresh_sec")
-    try:
-        return max(float(raw), 1.0)
-    except TypeError, ValueError:
-        return DEFAULT_REFRESH_SEC
+def intervals(state: dict, sensor: str) -> tuple[float, float]:
+    """The (minimum, maximum) seconds between two reports of a sensor, from the device's `homeassistant` config.
+
+    `sensor` is the name in that config ("power", "energy", ...). A minimum above the maximum cannot be set on the
+    device; if it ever arrives that way the maximum wins.
+    """
+    cfg = state.get("config", {}).get("homeassistant", {})
+
+    def number(key: str, default: float) -> float:
+        try:
+            return max(float(cfg[f"{sensor}_{key}_sec"]), 0.0)
+        except KeyError, TypeError, ValueError:
+            return default
+
+    lo, hi = number("min", DEFAULT_MIN_SEC), number("max", DEFAULT_MAX_SEC)
+    return min(lo, hi), hi

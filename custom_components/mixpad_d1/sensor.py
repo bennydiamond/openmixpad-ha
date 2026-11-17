@@ -149,6 +149,19 @@ DEADBANDS: dict[str, Deadband] = {
 }
 
 
+# The name each sensor goes by in the device's `homeassistant` settings (both energy sensors share one).
+SETTINGS_NAME = {
+    "power": "power",
+    "voltage": "voltage",
+    "current": "current",
+    "energy_today": "energy",
+    "energy_total": "energy",
+    "illuminance": "illuminance",
+    "wifi_signal": "wifi_signal",
+    "soc_temperature": "soc_temperature",
+}
+
+
 class MixpadSensor(MixpadEntity, SensorEntity):
     entity_description: MixpadSensorDescription
 
@@ -178,7 +191,8 @@ class MixpadSensor(MixpadEntity, SensorEntity):
         """Offer the device's latest reading to the reporting rule; True when it is to be reported."""
         raw = self._raw_value()
         value = float(raw) if isinstance(raw, int | float) else None
-        if self._reporter.offer(value, reporting.monotonic(), reporting.refresh_seconds(self.client.state)):
+        lo, hi = reporting.intervals(self.client.state, SETTINGS_NAME[self.entity_description.key])
+        if self._reporter.offer(value, reporting.monotonic(), lo, hi):
             self._reported = raw if value is not None else None  # the device's own number, not a float copy
             return True
         return False
