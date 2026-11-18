@@ -272,7 +272,7 @@ class MixpadClient:
             for key in ("dimmer", "display", "button"):
                 if key in data:
                     self.state[key] = data[key]
-        elif kind in ("dimmer", "display", "button"):
+        elif kind in ("dimmer", "display", "button", "media"):
             self.state.setdefault(kind, {}).update(data)
             if kind == "button" and (gesture := data.get("last_gesture")):
                 # Only `button` frames are gestures as they happen; the `state` and `sensors` frames repeat
@@ -322,6 +322,9 @@ class MixpadClient:
 
     async def async_push_entity_states(self, entities: list[dict[str, Any]]) -> None:
         await self.async_command(cmd="ha.entity_states", entities=entities)
+
+    async def async_media(self, **params: Any) -> Any:
+        return await self.async_command(cmd="media", **params)
 
     def config(self, namespace: str, key: str) -> str | None:
         return self.state.get("config", {}).get(namespace, {}).get(key)
