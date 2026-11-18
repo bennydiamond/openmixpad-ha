@@ -2,8 +2,10 @@
 
 A Home Assistant custom integration (domain `openmixpad`) for an Orvibo MixPad D1 running the
 [OpenMixPad firmware](https://github.com/bennydiamond/mixpad_rea). It gives Home Assistant the dimmer and
-screen lights, the sensors with per-sensor update intervals, the front button as an event and a subset of the
-settings, over the device's WebSocket API (`local_push`, no polling, no token on the device).
+screen lights, the built-in speaker as a `media_player` (playback, media browsing, volume, and mute), the
+sensors with per-sensor update intervals, the front button as an event, and a subset of the settings, while
+pushing selected Home Assistant entity states to the device's touch screen — all over the device's WebSocket
+API (`local_push`, no polling, no token on the device).
 
 The firmware repository owns the documentation: how to install and use the integration, the WebSocket
 contract it speaks and the sensor reporting policy are in its
