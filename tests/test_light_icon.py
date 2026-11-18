@@ -107,4 +107,3 @@ async def test_light_icon_pushed_on_ha_request_icon(
     assert len(pushed) == 1
     assert pushed[0]["settings"]["icon"] == "mdi:sail-boat"
     assert pushed[0]["settings"]["icon_svg"] == SAIL_BOAT_SVG
-

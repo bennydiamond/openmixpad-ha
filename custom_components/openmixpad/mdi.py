@@ -49,3 +49,71 @@ def resolve_mdi_svg_path(icon: str | None) -> str:
     if not slug:
         return ""
     return _load_mdi_paths().get(slug, "")
+
+
+_BINARY_DEVICE_CLASS_ICONS: dict[str, tuple[str, str]] = {
+    "garage_door": ("mdi:garage-open", "mdi:garage"),
+    "door": ("mdi:door-open", "mdi:door-closed"),
+    "window": ("mdi:window-open", "mdi:window-closed"),
+    "opening": ("mdi:square-outline", "mdi:square"),
+    "lock": ("mdi:lock-open-variant", "mdi:lock"),
+    "motion": ("mdi:motion-sensor", "mdi:motion-sensor-off"),
+    "occupancy": ("mdi:home-account", "mdi:home-outline"),
+    "presence": ("mdi:account-check", "mdi:account-off-outline"),
+    "moisture": ("mdi:water-alert", "mdi:water-off"),
+    "smoke": ("mdi:smoke-detector-alert", "mdi:smoke-detector"),
+    "gas": ("mdi:alert-circle", "mdi:check-circle-outline"),
+    "carbon_monoxide": ("mdi:molecule-co", "mdi:check-circle-outline"),
+    "battery": ("mdi:battery-alert", "mdi:battery"),
+    "plug": ("mdi:power-plug", "mdi:power-plug-off"),
+    "connectivity": ("mdi:wifi", "mdi:wifi-off"),
+    "problem": ("mdi:alert-circle", "mdi:check-circle-outline"),
+    "safety": ("mdi:shield-alert", "mdi:shield-check"),
+    "tamper": ("mdi:alert-octagon", "mdi:shield-check"),
+    "vibration": ("mdi:vibrate", "mdi:cellphone"),
+    "light": ("mdi:brightness-7", "mdi:brightness-5"),
+}
+
+_SENSOR_DEVICE_CLASS_ICONS: dict[str, str] = {
+    "temperature": "mdi:thermometer",
+    "humidity": "mdi:water-percent",
+    "carbon_dioxide": "mdi:molecule-co2",
+    "carbon_monoxide": "mdi:molecule-co",
+    "precipitation": "mdi:weather-rainy",
+    "precipitation_intensity": "mdi:weather-pouring",
+    "moisture": "mdi:water-percent",
+    "pressure": "mdi:gauge",
+    "atmospheric_pressure": "mdi:gauge",
+    "power": "mdi:flash",
+    "apparent_power": "mdi:flash",
+    "reactive_power": "mdi:flash",
+    "energy": "mdi:lightning-bolt",
+    "voltage": "mdi:sine-wave",
+    "current": "mdi:current-ac",
+    "battery": "mdi:battery",
+    "illuminance": "mdi:brightness-6",
+    "wind_speed": "mdi:weather-windy",
+    "pm25": "mdi:air-filter",
+    "pm10": "mdi:air-filter",
+    "aqi": "mdi:air-filter",
+    "volatile_organic_compounds": "mdi:air-filter",
+    "signal_strength": "mdi:wifi",
+    "duration": "mdi:timer-outline",
+    "distance": "mdi:ruler",
+    "speed": "mdi:speedometer",
+    "volume": "mdi:cup-water",
+    "water": "mdi:water",
+    "gas": "mdi:meter-gas",
+    "monetary": "mdi:currency-usd",
+}
+
+
+def default_icon_for_entity(entity_id: str, device_class: str | None, state: str | None) -> str:
+    """Return a fallback `mdi:*` icon name based on domain, device_class, and state."""
+    dc = (device_class or "").strip().lower()
+    if entity_id.startswith("binary_sensor."):
+        pair = _BINARY_DEVICE_CLASS_ICONS.get(dc)
+        if pair:
+            return pair[0] if (state or "").strip().lower() == "on" else pair[1]
+        return "mdi:radiobox-marked" if (state or "").strip().lower() == "on" else "mdi:radiobox-blank"
+    return _SENSOR_DEVICE_CLASS_ICONS.get(dc, "mdi:eye")

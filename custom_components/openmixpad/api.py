@@ -81,6 +81,7 @@ class MixpadClient:
         # deletes the device from Home Assistant, which tells the device back.
         self.on_dissociate_request: Callable[[], None] | None = None
         self.on_icon_request: Callable[[], None] | None = None
+        self.on_entities_request: Callable[[], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
         self._started = False
@@ -253,6 +254,11 @@ class MixpadClient:
             if self.on_icon_request:
                 self.on_icon_request()
             return
+        if kind == "ha_request_entities":
+            # The user clicked Refresh in the UI widget entity picker.
+            if self.on_entities_request:
+                self.on_entities_request()
+            return
         if not isinstance(data, dict):
             return
         if kind == "state":
@@ -310,6 +316,12 @@ class MixpadClient:
 
     async def async_set_config(self, namespace: str, **settings: str) -> None:
         await self.async_command(cmd="config.set", namespace=namespace, settings=settings)
+
+    async def async_push_entities(self, entities: list[dict[str, Any]]) -> None:
+        await self.async_command(cmd="ha.entities", entities=entities)
+
+    async def async_push_entity_states(self, entities: list[dict[str, Any]]) -> None:
+        await self.async_command(cmd="ha.entity_states", entities=entities)
 
     def config(self, namespace: str, key: str) -> str | None:
         return self.state.get("config", {}).get(namespace, {}).get(key)

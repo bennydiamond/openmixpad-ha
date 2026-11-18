@@ -15,6 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import MixpadAssociationError, MixpadClient, MixpadError
 from .const import FIRST_STATE_TIMEOUT
 from .entity import dimmer_mode
+from .widget_sync import WidgetEntitySync
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -63,6 +64,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
 
     # "Remove association" in the device's web console: Home Assistant deletes the device, which tells it back.
     client.on_dissociate_request = lambda: hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
+    widget_sync = WidgetEntitySync(hass, client)
+    widget_sync.start()
+    entry.async_on_unload(widget_sync.stop)
     entry.async_on_unload(client.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
