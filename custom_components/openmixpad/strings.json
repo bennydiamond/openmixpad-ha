@@ -70,6 +70,9 @@
       },
       "night_sleep_timeout": {
         "name": "Night mode screen timeout"
+      },
+      "auto_home_timeout": {
+        "name": "Auto-return timeout"
       }
     },
     "select": {
@@ -105,6 +108,9 @@
       },
       "night_wake_on_button": {
         "name": "Night mode wake on button"
+      },
+      "auto_home": {
+        "name": "Auto-return to main page"
       }
     },
     "time": {

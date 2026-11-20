@@ -91,6 +91,16 @@ NUMBERS: tuple[MixpadNumberDescription, ...] = (
         native_step=1,
         native_unit_of_measurement=UnitOfTime.SECONDS,
     ),
+    MixpadNumberDescription(
+        key="auto_home_timeout",
+        namespace="display",
+        setting="auto_home_timeout_sec",
+        translation_key="auto_home_timeout",
+        native_min_value=1,
+        native_max_value=3600,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+    ),
 )
 
 

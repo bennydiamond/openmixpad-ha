@@ -35,6 +35,10 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert reg.async_get("switch.kitchen_lcd_night_mode_enable").entity_category is EntityCategory.CONFIG
     assert reg.async_get("light.kitchen_screen_backlight").entity_category is None
     assert reg.async_get("button.kitchen_wake_screen").entity_category is None
+    assert hass.states.get("switch.kitchen_auto_return_to_main_page").state == STATE_OFF
+    assert hass.states.get("number.kitchen_auto_return_timeout").state == "30.0"
+    assert reg.async_get("switch.kitchen_auto_return_to_main_page").entity_category is EntityCategory.CONFIG
+    assert reg.async_get("number.kitchen_auto_return_timeout").entity_category is EntityCategory.CONFIG
     assert hass.states.get("time.kitchen_night_mode_start").state == "22:00:00"
 
 

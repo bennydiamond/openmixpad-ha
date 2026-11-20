@@ -68,6 +68,8 @@ STATE: dict[str, Any] = {
             "night_screen_off": "false",
             "night_sleep_timeout_sec": "10",
             "night_wake_on_button": "true",
+            "auto_home_enabled": "false",
+            "auto_home_timeout_sec": "30",
         },
     },
 }

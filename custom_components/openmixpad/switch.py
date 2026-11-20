@@ -44,6 +44,12 @@ SWITCHES: tuple[MixpadSwitchDescription, ...] = (
         translation_key="night_wake_on_button",
         entity_category=EntityCategory.CONFIG,
     ),
+    MixpadSwitchDescription(
+        key="auto_home",
+        setting="auto_home_enabled",
+        translation_key="auto_home",
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 
