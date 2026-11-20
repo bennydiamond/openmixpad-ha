@@ -227,6 +227,11 @@ async def test_sensors_without_a_deadband_follow_every_change(
     hass: HomeAssistant, device: FakeDevice, entry, clock
 ) -> None:
     await _setup(hass, entry)
+    from homeassistant.helpers import entity_registry as er
+
+    er.async_get(hass).async_update_entity("sensor.kitchen_conduction", disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await settle(hass)
     assert sensor.DEADBANDS.get("conduction") is None
     await device.push("sensors", _frame(device, conduction_pct=76.0))
     await settle(hass)

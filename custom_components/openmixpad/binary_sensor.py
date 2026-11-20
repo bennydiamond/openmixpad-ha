@@ -30,6 +30,7 @@ BINARY_SENSORS: tuple[MixpadBinaryDescription, ...] = (
         translation_key="relay",
         device_class=BinarySensorDeviceClass.POWER,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
     ),
     MixpadBinaryDescription(
         key="fault",

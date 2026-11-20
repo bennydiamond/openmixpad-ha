@@ -93,6 +93,7 @@ SENSORS: tuple[MixpadSensorDescription, ...] = (
         state_class=MEASUREMENT,
         native_unit_of_measurement=PERCENTAGE,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         suggested_display_precision=0,
     ),
     MixpadSensorDescription(

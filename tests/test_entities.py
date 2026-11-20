@@ -25,7 +25,8 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert hass.states.get("sensor.kitchen_voltage").state == "118"
     assert hass.states.get("sensor.kitchen_power").state == "42"
     assert hass.states.get("sensor.kitchen_illuminance").state == "37.8"
-    assert hass.states.get("binary_sensor.kitchen_relay").state == STATE_ON
+    assert hass.states.get("binary_sensor.kitchen_relay") is None
+    assert hass.states.get("sensor.kitchen_conduction") is None
     assert hass.states.get("binary_sensor.kitchen_fault").state == STATE_OFF
     assert hass.states.get("number.kitchen_hold_time").state == "400.0"
     assert hass.states.get("select.kitchen_dimming_curve").state == "logarithmic"
@@ -38,6 +39,10 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert hass.states.get("switch.kitchen_auto_return_to_main_page").state == STATE_OFF
     assert hass.states.get("number.kitchen_auto_return_timeout").state == "30.0"
     assert reg.async_get("switch.kitchen_auto_return_to_main_page").entity_category is EntityCategory.CONFIG
+    assert reg.async_get("binary_sensor.kitchen_relay").entity_category is EntityCategory.DIAGNOSTIC
+    assert reg.async_get("binary_sensor.kitchen_relay").disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert reg.async_get("sensor.kitchen_conduction").entity_category is EntityCategory.DIAGNOSTIC
+    assert reg.async_get("sensor.kitchen_conduction").disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert reg.async_get("number.kitchen_auto_return_timeout").entity_category is EntityCategory.CONFIG
     assert hass.states.get("time.kitchen_night_mode_start").state == "22:00:00"
 
