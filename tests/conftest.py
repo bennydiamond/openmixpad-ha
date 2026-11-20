@@ -90,6 +90,7 @@ class FakeDevice:
         # The Home Assistant association, as the real device keeps it (config namespace ha_link).
         self.association: dict[str, str] | None = None
         self.hellos: list[str] = []  # the instance ids that said ha.hello
+        self.ha_entities_pushes: list[list[dict[str, Any]]] = []
         self.dissociate_calls: list[dict[str, Any]] = []  # POST /api/ha/dissociate bodies
         self.ha_support = True  # False: firmware from before associations existed
         self.dissociate_status = 200
@@ -150,6 +151,8 @@ class FakeDevice:
                 return {"type": "result", "id": cmd.get("id"), "ok": False, "error": err}
             self.association = {"instance_id": cmd["instance_id"], "instance_name": cmd.get("instance_name", "")}
             self._sync_link()
+        elif cmd["cmd"] == "ha.entities":
+            self.ha_entities_pushes.append(list(cmd.get("entities", [])))
         return {"type": "result", "id": cmd.get("id"), "ok": True, "result": {}}
 
     async def start(self) -> FakeDevice:

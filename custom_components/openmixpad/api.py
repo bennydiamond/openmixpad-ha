@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
+import ssl
 from collections.abc import Callable
 from typing import Any
 
@@ -33,17 +35,52 @@ class MixpadAuthError(MixpadError):
     """The device wants credentials we do not have (HTTP 401)."""
 
 
+def ssl_for_fingerprint(cert_sha256: str) -> aiohttp.Fingerprint | bool:
+    """Return an aiohttp Fingerprint verifier when a SHA-256 hex digest is configured."""
+    fp = cert_sha256.strip().lower()
+    if not fp:
+        return True
+    return aiohttp.Fingerprint(bytes.fromhex(fp))
+
+
+async def async_fetch_cert_sha256(host: str, port: int) -> str:
+    """Perform a TLS handshake to fetch the device certificate's SHA-256 fingerprint (TOFU).
+
+    Returns "" if the target speaks plain HTTP (used by local test rigs).
+    """
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx), timeout=5.0)
+    except ssl.SSLError:
+        return ""
+    except (OSError, TimeoutError) as err:
+        raise MixpadError(str(err)) from err
+    try:
+        ssl_obj = writer.get_extra_info("ssl_object")
+        der = ssl_obj.getpeercert(binary_form=True) if ssl_obj is not None else None
+        return hashlib.sha256(der).hexdigest() if der else ""
+    finally:
+        writer.close()
+        with contextlib.suppress(Exception):
+            await writer.wait_closed()
+
+
 async def async_get_info(
     session: aiohttp.ClientSession,
     host: str,
     port: int,
     headers: dict[str, str] | None,
+    cert_sha256: str = "",
 ) -> dict[str, Any]:
     """Fetch `GET /api/info`, the discovery manifest (device id, model, and the device's name)."""
+    scheme = "https" if cert_sha256 else "http"
     try:
         async with session.get(
-            f"http://{host}:{port}/api/info",
+            f"{scheme}://{host}:{port}/api/info",
             headers=headers,
+            ssl=ssl_for_fingerprint(cert_sha256),
             timeout=aiohttp.ClientTimeout(total=8),
         ) as resp:
             if resp.status == 401:
@@ -69,11 +106,15 @@ class MixpadClient:
         headers: dict[str, str] | None,
         instance_id: str = "",
         instance_name: str = "",
+        cert_sha256: str = "",
+        ha_token: str = "",
     ) -> None:
         self._session = session
         self.host = host
         self.port = port
-        self._headers = headers
+        self._headers = dict(headers) if headers else {}
+        self._cert_sha256 = cert_sha256.strip().lower()
+        self._ha_token = ha_token.strip()
         # Which Home Assistant this is: the device keeps it as the association, and tells it apart from a browser.
         self._instance_id = instance_id
         self._instance_name = instance_name
@@ -82,6 +123,7 @@ class MixpadClient:
         self.on_dissociate_request: Callable[[], None] | None = None
         self.on_icon_request: Callable[[], None] | None = None
         self.on_entities_request: Callable[[], None] | None = None
+        self.on_token_received: Callable[[str], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
         self._started = False
@@ -131,9 +173,13 @@ class MixpadClient:
         if current and current != self._instance_id:
             raise MixpadAssociationError(current_name or current)
         try:
-            await self.async_command(
+            res = await self.async_command(
                 cmd="ha.associate", instance_id=self._instance_id, instance_name=self._instance_name
             )
+            if isinstance(res, dict) and (tok := str(res.get("ha_token") or "").strip()):
+                self._ha_token = tok
+                if self.on_token_received:
+                    self.on_token_received(tok)
         except MixpadError as err:
             if "unknown command" in str(err):
                 return  # firmware from before associations existed
@@ -185,12 +231,23 @@ class MixpadClient:
 
     # -- connection loop ---------------------------------------------------------------------
 
+    def _request_headers(self) -> dict[str, str] | None:
+        headers = dict(self._headers)
+        if self._ha_token:
+            headers["Authorization"] = f"Bearer {self._ha_token}"
+        return headers or None
+
     async def _run(self) -> None:
         delay = RECONNECT_MIN
+        ws_scheme = "wss" if self._cert_sha256 else "ws"
+        ssl_param = ssl_for_fingerprint(self._cert_sha256)
         while True:
             try:
                 async with self._session.ws_connect(
-                    f"ws://{self.host}:{self.port}/api/ws", headers=self._headers, heartbeat=None
+                    f"{ws_scheme}://{self.host}:{self.port}/api/ws",
+                    headers=self._request_headers(),
+                    ssl=ssl_param,
+                    heartbeat=None,
                 ) as ws:
                     self._ws = ws
                     delay = RECONNECT_MIN

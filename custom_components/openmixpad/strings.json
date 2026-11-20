@@ -3,15 +3,21 @@
     "step": {
       "user": {
         "title": "OpenMixPad",
-        "description": "The device's address. Fill in the user name and password only if its web console asks for them.",
+        "description": "The device's address. Fill in the password only if the device's web console asks for one.",
         "data": {
           "host": "Host",
           "port": "Port",
-          "username": "User name",
           "password": "Password"
         },
         "data_description": {
-          "port": "8080 is always open; 80 only while the device is on your Wi-Fi."
+          "port": "443 for HTTPS/WSS (default)."
+        }
+      },
+      "reconfigure": {
+        "title": "Exposed Entities",
+        "description": "Select the Home Assistant entities this OpenMixPad device is allowed to access.",
+        "data": {
+          "exposed_entities": "Entities to expose"
         }
       }
     },
@@ -21,7 +27,19 @@
     },
     "abort": {
       "already_configured": "This OpenMixPad device is already set up.",
-      "associated_elsewhere": "This device is associated with another Home Assistant ({instance}). Remove the association in the device's web console (Home Assistant tab) first."
+      "associated_elsewhere": "This device is associated with another Home Assistant ({instance}). Remove the association in the device's web console (Home Assistant tab) first.",
+      "reconfigure_successful": "Updated the entities exposed to this OpenMixPad device."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Exposed Entities",
+        "description": "Select the Home Assistant entities this OpenMixPad device is allowed to access.",
+        "data": {
+          "exposed_entities": "Entities to expose"
+        }
+      }
     }
   },
   "entity": {

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, State, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .api import MixpadClient, MixpadError
@@ -37,7 +39,25 @@ def _clean_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def serialize_entity_state(st: State) -> dict[str, Any]:
+def _format_state_with_precision(hass: HomeAssistant | None, st: State) -> str:
+    if hass is None:
+        return st.state
+    reg_entry = er.async_get(hass).async_get(st.entity_id)
+    if reg_entry is None:
+        return st.state
+    sensor_opts = reg_entry.options.get("sensor", {})
+    precision = sensor_opts.get("display_precision")
+    if precision is None:
+        precision = sensor_opts.get("suggested_display_precision")
+    if isinstance(precision, int) and precision >= 0:
+        try:
+            return f"{float(st.state):.{precision}f}"
+        except ValueError:
+            pass
+    return st.state
+
+
+def serialize_entity_state(st: State, hass: HomeAssistant | None = None) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
     device_class = str(attrs.get("device_class") or "")
@@ -53,7 +73,7 @@ def serialize_entity_state(st: State) -> dict[str, Any]:
     return {
         "entity_id": st.entity_id,
         "name": str(attrs.get("friendly_name") or st.entity_id),
-        "state": st.state,
+        "state": _format_state_with_precision(hass, st),
         "unit": str(attrs.get("unit_of_measurement") or ""),
         "device_class": device_class,
         "state_class": str(attrs.get("state_class") or ""),
@@ -106,13 +126,28 @@ def extract_ui_entity_ids(config: dict[str, Any]) -> list[str]:
 class WidgetEntitySync:
     """Maintains entity catalog sync and live state subscriptions for MixPad widgets."""
 
-    def __init__(self, hass: HomeAssistant, client: MixpadClient) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        client: MixpadClient,
+        exposed_entities: Iterable[str] = (),
+    ) -> None:
         self._hass = hass
         self._client = client
+        self._allowed_ids: frozenset[str] = frozenset(
+            eid.strip() for eid in exposed_entities if isinstance(eid, str) and eid.strip()
+        )
         self._tracked_ids: tuple[str, ...] = ()
         self._unsub_states: Any = None
         self._unsub_client: Any = None
         self._was_connected = False
+
+    def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
+        """Update the allowlist of exposed HA entities and push the new catalog."""
+        self._allowed_ids = frozenset(eid.strip() for eid in exposed_entities if isinstance(eid, str) and eid.strip())
+        self._on_client_update()
+        if self._client.connected:
+            self._hass.async_create_task(self.async_push_catalog())
 
     def start(self) -> None:
         self._client.on_entities_request = lambda: self._hass.async_create_task(self.async_push_catalog())
@@ -135,7 +170,9 @@ class WidgetEntitySync:
             self._hass.async_create_task(self.async_push_catalog())
         self._was_connected = connected
 
-        wanted = tuple(extract_ui_entity_ids(self._client.state.get("config", {})))
+        wanted = tuple(
+            eid for eid in extract_ui_entity_ids(self._client.state.get("config", {})) if eid in self._allowed_ids
+        )
         if wanted != self._tracked_ids:
             self._tracked_ids = wanted
             if self._unsub_states is not None:
@@ -153,13 +190,17 @@ class WidgetEntitySync:
         new_state = event.data.get("new_state")
         if not isinstance(new_state, State) or not self._client.connected:
             return
-        payload = [serialize_entity_state(new_state)]
+        payload = [serialize_entity_state(new_state, self._hass)]
         self._hass.async_create_task(self._async_safe_push_states(payload))
 
     async def async_push_catalog(self) -> None:
         if not self._client.connected:
             return
-        entities = [serialize_entity_state(st) for st in self._hass.states.async_all(["sensor", "binary_sensor"])]
+        entities = [
+            serialize_entity_state(st, self._hass)
+            for eid in sorted(self._allowed_ids)
+            if (st := self._hass.states.get(eid)) is not None
+        ]
         try:
             await self._client.async_push_entities(entities)
         except MixpadError as err:
@@ -170,7 +211,7 @@ class WidgetEntitySync:
         for eid in entity_ids:
             st = self._hass.states.get(eid)
             if st is not None:
-                states.append(serialize_entity_state(st))
+                states.append(serialize_entity_state(st, self._hass))
         if states:
             await self._async_safe_push_states(states)
 

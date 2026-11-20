@@ -1,11 +1,11 @@
-from homeassistant.config_entries import SOURCE_USER
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.openmixpad.const import DOMAIN
+from custom_components.openmixpad.const import CONF_EXPOSED_ENTITIES, DOMAIN
 
-from .conftest import DEVICE_ID, FakeDevice
+from .conftest import DEVICE_ID, FakeDevice, settle
 
 
 async def _start(hass: HomeAssistant, **data):
@@ -32,9 +32,7 @@ async def test_invalid_auth_then_success(hass: HomeAssistant, device: FakeDevice
     base = {CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port}
     result = await _start(hass, **base)
     assert result["errors"] == {"base": "invalid_auth"}
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**base, CONF_USERNAME: "admin", CONF_PASSWORD: "secret"}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**base, CONF_PASSWORD: "secret"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
@@ -43,3 +41,39 @@ async def test_same_device_twice_aborts(hass: HomeAssistant, device: FakeDevice,
     result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+async def test_reconfigure_updates_exposed_entities(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    entry.add_to_hass(hass)
+    hass.states.async_set("sensor.living_temp", "22.5")
+    hass.states.async_set("sensor.secret_alarm", "armed")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+
+    # Nothing exposed by default.
+    assert device.ha_entities_pushes and device.ha_entities_pushes[-1] == []
+
+    # Reconfigure via reconfigure flow to expose only sensor.living_temp.
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EXPOSED_ENTITIES: ["sensor.living_temp"]}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await settle(hass)
+
+    assert entry.options[CONF_EXPOSED_ENTITIES] == ["sensor.living_temp"]
+    assert [e["entity_id"] for e in device.ha_entities_pushes[-1]] == ["sensor.living_temp"]
+
+    # Options flow updates exposed entities live as well.
+    opt_result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert opt_result["type"] is FlowResultType.FORM
+    opt_result = await hass.config_entries.options.async_configure(opt_result["flow_id"], {CONF_EXPOSED_ENTITIES: []})
+    assert opt_result["type"] is FlowResultType.CREATE_ENTRY
+    await settle(hass)
+
+    assert device.ha_entities_pushes[-1] == []

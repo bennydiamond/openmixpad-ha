@@ -12,8 +12,8 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import instance_id
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import MixpadAssociationError, MixpadClient, MixpadError
-from .const import FIRST_STATE_TIMEOUT
+from .api import MixpadAssociationError, MixpadClient, MixpadError, ssl_for_fingerprint
+from .const import CONF_CERT_SHA256, CONF_EXPOSED_ENTITIES, CONF_HA_TOKEN, FIRST_STATE_TIMEOUT
 from .entity import dimmer_mode
 from .widget_sync import WidgetEntitySync
 
@@ -36,9 +36,9 @@ type MixpadConfigEntry = ConfigEntry[MixpadClient]
 
 
 def auth_from(data: dict) -> dict[str, str] | None:
-    """The Basic auth header for the device's web console, if the user gave credentials."""
-    if data.get(CONF_USERNAME):
-        return {"Authorization": aiohttp.encode_basic_auth(data[CONF_USERNAME], data.get(CONF_PASSWORD, ""))}
+    """The Basic auth header for the device's web console, if the user gave a password."""
+    if data.get(CONF_PASSWORD):
+        return {"Authorization": aiohttp.encode_basic_auth(data.get(CONF_USERNAME, ""), data[CONF_PASSWORD])}
     return None
 
 
@@ -52,6 +52,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
         auth_from(entry.data),
         instance_id=await instance_id.async_get(hass),
         instance_name=hass.config.location_name,
+        cert_sha256=entry.data.get(CONF_CERT_SHA256, ""),
+        ha_token=entry.data.get(CONF_HA_TOKEN, ""),
+    )
+    client.on_token_received = lambda tok: hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_HA_TOKEN: tok}
     )
     try:
         await client.async_start(FIRST_STATE_TIMEOUT)
@@ -66,9 +71,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
 
     # "Remove association" in the device's web console: Home Assistant deletes the device, which tells it back.
     client.on_dissociate_request = lambda: hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
-    widget_sync = WidgetEntitySync(hass, client)
+    widget_sync = WidgetEntitySync(hass, client, entry.options.get(CONF_EXPOSED_ENTITIES, ()))
     widget_sync.start()
     entry.async_on_unload(widget_sync.stop)
+
+    async def _on_entry_updated(_hass: HomeAssistant, updated: MixpadConfigEntry) -> None:
+        widget_sync.update_exposed_entities(updated.options.get(CONF_EXPOSED_ENTITIES, ()))
+
+    entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     entry.async_on_unload(client.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -98,11 +108,18 @@ async def async_remove_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> N
     console (which warns that Home Assistant is not connected, and lets the user insist).
     """
     host, port = entry.data[CONF_HOST], entry.data[CONF_PORT]
+    cert_sha256 = entry.data.get(CONF_CERT_SHA256, "")
+    ha_token = entry.data.get(CONF_HA_TOKEN, "")
+    scheme = "https" if cert_sha256 else "http"
+    headers = dict(auth_from(entry.data) or {})
+    if ha_token:
+        headers["Authorization"] = f"Bearer {ha_token}"
     try:
         async with async_get_clientsession(hass).post(
-            f"http://{host}:{port}/api/ha/dissociate",
+            f"{scheme}://{host}:{port}/api/ha/dissociate",
             json={"instance_id": await instance_id.async_get(hass)},
-            headers=auth_from(entry.data),
+            headers=headers or None,
+            ssl=ssl_for_fingerprint(cert_sha256),
             timeout=aiohttp.ClientTimeout(total=8),
         ) as resp:
             if resp.status not in (200, 409):  # 409: it is associated with a different Home Assistant now

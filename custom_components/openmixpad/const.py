@@ -2,7 +2,11 @@
 
 DOMAIN = "openmixpad"
 
-CONF_PORT_DEFAULT = 8080
+CONF_PORT_DEFAULT = 443
+CONF_CERT_SHA256 = "cert_sha256"
+CONF_HA_TOKEN = "ha_token"
+CONF_EXPOSED_ENTITIES = "exposed_entities"
+SUPPORTED_EXPOSED_DOMAINS = ("sensor", "binary_sensor")
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is
 # dead (the device only pings every 30 s and never times a silent client out, so we do it here).
