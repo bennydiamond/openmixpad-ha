@@ -20,8 +20,12 @@ class MixpadSwitchDescription(SwitchEntityDescription):
 
 
 SWITCHES: tuple[MixpadSwitchDescription, ...] = (
-    # Night mode is an everyday toggle, so it is a normal switch; the rest are config entities.
-    MixpadSwitchDescription(key="night_mode", setting="night_mode_enabled", translation_key="night_mode"),
+    MixpadSwitchDescription(
+        key="night_mode",
+        setting="night_mode_enabled",
+        translation_key="night_mode",
+        entity_category=EntityCategory.CONFIG,
+    ),
     MixpadSwitchDescription(
         key="auto_brightness",
         setting="auto_brightness",

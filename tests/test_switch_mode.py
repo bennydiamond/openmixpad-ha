@@ -21,7 +21,7 @@ KEPT = {
     "select.kitchen_after_power_loss",
     "number.kitchen_hold_time",
     "number.kitchen_multi_click_window",
-    "switch.kitchen_night_mode",
+    "switch.kitchen_lcd_night_mode_enable",
     "light.kitchen_screen_backlight",
 }
 

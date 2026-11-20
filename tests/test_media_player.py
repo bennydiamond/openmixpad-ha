@@ -133,3 +133,19 @@ async def test_media_player_browse_media(hass: HomeAssistant, device: FakeDevice
             can_expand=False,
         )
     )
+
+    reg = er.async_get(hass)
+    entity_id = [e.entity_id for e in reg.entities.values() if e.domain == MEDIA_DOMAIN][0]
+    await hass.services.async_call(
+        MEDIA_DOMAIN,
+        SERVICE_PLAY_MEDIA,
+        {
+            ATTR_ENTITY_ID: entity_id,
+            "media_content_id": "http://127.0.0.1:8123/api/hls/abc/master_playlist.m3u8",
+            "media_content_type": "application/vnd.apple.mpegurl",
+        },
+        blocking=True,
+    )
+    play_cmds = [c for c in device.commands if c.get("cmd") == "media" and c.get("action") == "play_media"]
+    assert play_cmds[-1]["media_content_type"] == "application/vnd.apple.mpegurl"
+    assert play_cmds[-1]["media_content_id"].endswith("/master_playlist.m3u8")

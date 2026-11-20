@@ -1,8 +1,9 @@
 import datetime as dt
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from .conftest import FakeDevice, settle
 
@@ -28,7 +29,12 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert hass.states.get("binary_sensor.kitchen_fault").state == STATE_OFF
     assert hass.states.get("number.kitchen_hold_time").state == "400.0"
     assert hass.states.get("select.kitchen_dimming_curve").state == "logarithmic"
-    assert hass.states.get("switch.kitchen_night_mode").state == STATE_OFF
+    assert hass.states.get("switch.kitchen_lcd_night_mode_enable").state == STATE_OFF
+    assert hass.states.get("switch.kitchen_lcd_night_mode_enable").name == "Kitchen LCD Night Mode Enable"
+    reg = er.async_get(hass)
+    assert reg.async_get("switch.kitchen_lcd_night_mode_enable").entity_category is EntityCategory.CONFIG
+    assert reg.async_get("light.kitchen_screen_backlight").entity_category is None
+    assert reg.async_get("button.kitchen_wake_screen").entity_category is None
     assert hass.states.get("time.kitchen_night_mode_start").state == "22:00:00"
 
 
@@ -53,7 +59,7 @@ async def test_push_updates(hass: HomeAssistant, device: FakeDevice, entry) -> N
     await settle(hass)
     assert hass.states.get("light.kitchen").state == STATE_OFF
     assert hass.states.get("sensor.kitchen_power").state == "7"
-    assert hass.states.get("switch.kitchen_night_mode").state == STATE_ON
+    assert hass.states.get("switch.kitchen_lcd_night_mode_enable").state == STATE_ON
 
 
 async def test_light_commands(hass: HomeAssistant, device: FakeDevice, entry) -> None:
@@ -63,10 +69,12 @@ async def test_light_commands(hass: HomeAssistant, device: FakeDevice, entry) ->
     await hass.services.async_call(
         "light", "turn_on", {"entity_id": "light.kitchen_screen_backlight", "brightness": 255}, blocking=True
     )
-    assert [(c["cmd"], c["state"], c.get("brightness_pct")) for c in device.commands] == [
-        ("dimmer", "ON", 50),
-        ("dimmer", "OFF", None),
-        ("display", "ON", 100),
+    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_wake_screen"}, blocking=True)
+    assert [(c["cmd"], c.get("state"), c.get("brightness_pct"), c.get("command")) for c in device.commands] == [
+        ("dimmer", "ON", 50, None),
+        ("dimmer", "OFF", None, None),
+        ("display", "ON", 100, None),
+        ("screen", None, None, "wake"),
     ]
 
 
@@ -75,7 +83,9 @@ async def test_config_commands(hass: HomeAssistant, device: FakeDevice, entry) -
     await hass.services.async_call(
         "number", "set_value", {"entity_id": "number.kitchen_hold_time", "value": 600}, blocking=True
     )
-    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.kitchen_night_mode"}, blocking=True)
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.kitchen_lcd_night_mode_enable"}, blocking=True
+    )
     await hass.services.async_call(
         "select", "select_option", {"entity_id": "select.kitchen_dimming_curve", "option": "linear"}, blocking=True
     )

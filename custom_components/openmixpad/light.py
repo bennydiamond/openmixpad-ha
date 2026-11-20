@@ -6,7 +6,6 @@ import logging
 from typing import Any
 
 from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
-from homeassistant.const import EntityCategory
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -147,7 +146,6 @@ class MixpadDimmerLight(_MixpadLight):
 
 class MixpadDisplayLight(_MixpadLight):
     _attr_translation_key = "display"
-    _attr_entity_category = EntityCategory.CONFIG
     _group = "display"
     _command = "display"
 

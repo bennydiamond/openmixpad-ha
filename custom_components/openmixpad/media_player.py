@@ -122,7 +122,11 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
         return await media_source.async_browse_media(
             self.hass,
             media_content_id,
-            content_filter=lambda item: item.media_content_type.startswith("audio/"),
+            content_filter=lambda item: (
+                item.media_content_type.startswith("audio/")
+                or item.media_content_type.startswith("video/")
+                or "mpegurl" in item.media_content_type
+            ),
         )
 
     async def async_play_media(self, media_type: MediaType | str, media_id: str, **kwargs: Any) -> None:
