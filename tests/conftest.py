@@ -55,6 +55,7 @@ STATE: dict[str, Any] = {
             "fade_on_ms": "200",
             "fade_out_ms": "300",
             "min_on": "10",
+            "double_press_brightness": "100",
             "power_on": "restore",
             "curve": "logarithmic",
         },

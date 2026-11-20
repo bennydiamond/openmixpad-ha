@@ -27,7 +27,7 @@ def device_name(state: dict) -> str:
 # brightness, so there is nothing to fade, no level to keep it above and no curve to shape: they are not provided at
 # all (and any left over from before are removed), and come back when the device is a dimmer again. What happens after
 # a power loss, the button timing and night mode mean the same in both modes and stay.
-DIMMER_ONLY_KEYS = frozenset({"fade_on", "fade_out", "min_on", "curve"})
+DIMMER_ONLY_KEYS = frozenset({"fade_on", "fade_out", "min_on", "double_press_brightness", "curve"})
 
 
 def dimmer_mode(state: dict) -> str:

@@ -52,6 +52,16 @@ NUMBERS: tuple[MixpadNumberDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
     ),
     MixpadNumberDescription(
+        key="double_press_brightness",
+        namespace="dimmer",
+        setting="double_press_brightness",
+        translation_key="double_press_brightness",
+        native_min_value=1,
+        native_max_value=100,
+        native_step=1,
+        native_unit_of_measurement=PERCENTAGE,
+    ),
+    MixpadNumberDescription(
         key="click_timeout",
         namespace="button",
         setting="click_timeout_ms",

@@ -38,6 +38,7 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert reg.async_get("button.kitchen_wake_screen").entity_category is None
     assert hass.states.get("switch.kitchen_auto_return_to_main_page").state == STATE_OFF
     assert hass.states.get("number.kitchen_auto_return_timeout").state == "30.0"
+    assert hass.states.get("number.kitchen_double_press_on_brightness").state == "100.0"
     assert reg.async_get("switch.kitchen_auto_return_to_main_page").entity_category is EntityCategory.CONFIG
     assert reg.async_get("binary_sensor.kitchen_relay").entity_category is EntityCategory.DIAGNOSTIC
     assert reg.async_get("binary_sensor.kitchen_relay").disabled_by is er.RegistryEntryDisabler.INTEGRATION
