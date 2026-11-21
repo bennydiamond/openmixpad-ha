@@ -141,6 +141,10 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
+    elif st.entity_id.startswith("climate.") and not unit:
+        unit = str(attrs.get("temperature_unit") or "")
+        if not unit and hass is not None:
+            unit = str(hass.config.units.temperature_unit or "")
 
     return {
         "entity_id": st.entity_id,

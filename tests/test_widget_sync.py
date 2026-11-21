@@ -88,3 +88,26 @@ def test_serialize_weather_nighttime_forecast_uses_next_day_high() -> None:
     payload = serialize_entity_state(st)
     assert payload["attributes"]["temp_high"] == 9.0
     assert payload["attributes"]["temp_low"] == 2.0
+
+
+def test_serialize_climate_entity() -> None:
+    st = State(
+        "climate.living_room",
+        "heat",
+        {
+            "friendly_name": "Living Room Thermostat",
+            "current_temperature": 20.5,
+            "temperature": 21.5,
+            "temperature_unit": "°C",
+            "hvac_action": "heating",
+            "current_humidity": 44,
+            "preset_mode": "home",
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["state"] == "heat"
+    assert payload["unit"] == "°C"
+    assert payload["attributes"]["current_temperature"] == 20.5
+    assert payload["attributes"]["temperature"] == 21.5
+    assert payload["attributes"]["hvac_action"] == "heating"
+    assert payload["attributes"]["current_humidity"] == 44
