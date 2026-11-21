@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.util import dt as dt_util
 
 from .api import MixpadClient, MixpadError
 from .mdi import default_icon_for_entity, resolve_mdi_svg_path
@@ -116,6 +117,77 @@ def _extract_hi_lo_from_forecast(forecast: Any) -> tuple[float | None, float | N
     return hi_val, lo_val
 
 
+# A calendar entity carries only one event (the current one, or else the next). To let the widget browse, the
+# integration asks the calendar for the events around now and sends a short list.
+# The window is what the calendar is asked for (a shorter one is a cheaper request for Home Assistant); the caps are
+# what is sent to the device, whatever the window.
+CALENDAR_LOOKBACK = timedelta(days=3)
+CALENDAR_LOOKAHEAD = timedelta(days=14)
+_CALENDAR_PAST_KEEP = 3
+_CALENDAR_UPCOMING_KEEP = 8
+
+
+def _calendar_time(value: Any) -> tuple[str, bool] | None:
+    """A calendar time as text in Home Assistant's local time, and whether it is an all-day date.
+
+    `YYYY-MM-DD HH:MM` for a time of day, `YYYY-MM-DD` for an all-day date. The text has no timezone: the device
+    reads it as its own local time.
+    """
+    if isinstance(value, str):
+        value = value.strip()
+        if len(value) == 10:  # "YYYY-MM-DD": a date, which parse_datetime would turn into midnight
+            day = dt_util.parse_date(value)
+            return (day.isoformat(), True) if day is not None else None
+        parsed = dt_util.parse_datetime(value)
+        if parsed is None:
+            return None
+        value = parsed
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = dt_util.as_local(value)
+        return value.strftime("%Y-%m-%d %H:%M"), False
+    if isinstance(value, date):
+        return value.isoformat(), True
+    return None
+
+
+def _compact_calendar_events(events: Any, now: datetime) -> list[dict[str, Any]]:
+    """The last few events that have ended and the next few that have not, in time order, in a compact form."""
+    if not isinstance(events, list):
+        return []
+    items: list[dict[str, Any]] = []
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        start = _calendar_time(ev.get("start"))
+        if start is None:
+            continue
+        item: dict[str, Any] = {
+            "summary": str(ev.get("summary") or "").strip()[:80],
+            "start": start[0],
+            "all_day": start[1],
+        }
+        end = _calendar_time(ev.get("end"))
+        if end is not None:
+            item["end"] = end[0]
+        for key, limit in (("location", 80), ("description", 160)):
+            text = str(ev.get(key) or "").strip()[:limit]
+            if text:
+                item[key] = text
+        items.append(item)
+    # "YYYY-MM-DD" sorts before "YYYY-MM-DD HH:MM" of the same day, so all-day events come first.
+    items.sort(key=lambda e: (e["start"], e["summary"]))
+    local_now = dt_util.as_local(now) if now.tzinfo is not None else now
+    now_text = local_now.strftime("%Y-%m-%d %H:%M")
+    past = [e for e in items if e.get("end", e["start"]) <= now_text]
+    upcoming = [e for e in items if e.get("end", e["start"]) > now_text]
+    kept = past[-_CALENDAR_PAST_KEEP:] + upcoming[:_CALENDAR_UPCOMING_KEEP]
+    # Back into time order: an event that ended this afternoon comes after the all-day event of the same day, which
+    # is not over, so the ended ones are not simply put first.
+    kept.sort(key=lambda e: (e["start"], e["summary"]))
+    return kept
+
+
 def _source_friendly_name(hass: Any, attrs: Any) -> str:
     """Friendly name of the tracker entity named in a person's `source` attribute, or ''.
 
@@ -134,6 +206,7 @@ def serialize_entity_state(
     st: State,
     hass: HomeAssistant | None = None,
     weather_forecast: list[dict[str, Any]] | None = None,
+    calendar_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
@@ -172,6 +245,9 @@ def serialize_entity_state(
             source_name = _source_friendly_name(hass, attrs)
             if source_name:
                 cleaned["source_name"] = source_name
+    elif st.entity_id.startswith("calendar."):
+        if calendar_events:
+            cleaned["events"] = calendar_events
     elif st.entity_id.startswith("climate.") and not unit:
         unit = str(attrs.get("temperature_unit") or "")
         if not unit and hass is not None:
@@ -248,7 +324,9 @@ class WidgetEntitySync:
         self._unsub_states: Any = None
         self._unsub_client: Any = None
         self._unsub_weather_timer: Any = None
+        self._unsub_calendar_timer: Any = None
         self._weather_forecasts: dict[str, list[dict[str, Any]]] = {}
+        self._calendar_events: dict[str, list[dict[str, Any]]] = {}
         self._was_connected = False
 
     def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
@@ -262,6 +340,9 @@ class WidgetEntitySync:
         self._client.on_entities_request = lambda: self._hass.async_create_task(self.async_push_catalog())
         self._unsub_client = self._client.add_listener(self._on_client_update)
         self._unsub_weather_timer = async_track_time_interval(self._hass, self._on_weather_timer, timedelta(minutes=30))
+        self._unsub_calendar_timer = async_track_time_interval(
+            self._hass, self._on_calendar_timer, timedelta(minutes=15)
+        )
         self._on_client_update()
 
     def stop(self) -> None:
@@ -274,6 +355,9 @@ class WidgetEntitySync:
         if self._unsub_weather_timer is not None:
             self._unsub_weather_timer()
             self._unsub_weather_timer = None
+        if self._unsub_calendar_timer is not None:
+            self._unsub_calendar_timer()
+            self._unsub_calendar_timer = None
         self._client.on_entities_request = None
 
     @callback
@@ -281,6 +365,18 @@ class WidgetEntitySync:
         weather_ids = tuple(eid for eid in self._tracked_ids if eid.startswith("weather."))
         if weather_ids and self._client.connected:
             self._hass.async_create_task(self._async_refresh_and_push_weather(weather_ids))
+
+    @callback
+    def _on_calendar_timer(self, _now: Any) -> None:
+        # A calendar's state changes only when an event starts or ends, so the list is also refreshed on a timer: it
+        # moves events into the past, and picks up events added in the meantime.
+        calendar_ids = tuple(eid for eid in self._tracked_ids if eid.startswith("calendar."))
+        if calendar_ids and self._client.connected:
+            self._hass.async_create_task(self._async_refresh_and_push_calendars(calendar_ids))
+
+    def _serialize(self, st: State) -> dict[str, Any]:
+        eid = st.entity_id
+        return serialize_entity_state(st, self._hass, self._weather_forecasts.get(eid), self._calendar_events.get(eid))
 
     @callback
     def _on_client_update(self) -> None:
@@ -310,13 +406,16 @@ class WidgetEntitySync:
         if not isinstance(new_state, State) or not self._client.connected:
             return
         eid = new_state.entity_id
-        payload = [serialize_entity_state(new_state, self._hass, self._weather_forecasts.get(eid))]
+        payload = [self._serialize(new_state)]
         self._hass.async_create_task(self._async_safe_push_states(payload))
         if eid.startswith("weather.") and new_state.state not in ("unavailable", "unknown"):
             old_state = event.data.get("old_state")
             became_available = old_state is None or old_state.state in ("unavailable", "unknown")
             if eid not in self._weather_forecasts or became_available:
                 self._hass.async_create_task(self._async_refresh_and_push_weather((eid,)))
+        if eid.startswith("calendar.") and new_state.state not in ("unavailable", "unknown"):
+            # The event the entity shows has changed (one started or ended): the list is stale too.
+            self._hass.async_create_task(self._async_refresh_and_push_calendars((eid,)))
 
     async def _async_refresh_weather_forecasts(self, entity_ids: Iterable[str]) -> bool:
         weather_ids = [
@@ -354,14 +453,55 @@ class WidgetEntitySync:
         if await self._async_refresh_weather_forecasts(weather_ids):
             await self._async_push_tracked_states(weather_ids)
 
+    async def _async_refresh_calendar_events(self, entity_ids: Iterable[str]) -> bool:
+        calendar_ids = [
+            eid
+            for eid in entity_ids
+            if eid.startswith("calendar.")
+            and (st := self._hass.states.get(eid)) is not None
+            and st.state not in ("unavailable", "unknown")
+        ]
+        if not calendar_ids or not self._hass.services.has_service("calendar", "get_events"):
+            return False
+        now = dt_util.now()
+        changed = False
+        for eid in calendar_ids:
+            try:
+                resp = await self._hass.services.async_call(
+                    "calendar",
+                    "get_events",
+                    {
+                        "entity_id": eid,
+                        "start_date_time": now - CALENDAR_LOOKBACK,
+                        "end_date_time": now + CALENDAR_LOOKAHEAD,
+                    },
+                    blocking=True,
+                    return_response=True,
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Could not fetch calendar events for %s: %s", eid, err)
+                continue
+            entry = resp.get(eid) if isinstance(resp, dict) else None
+            if isinstance(entry, dict):
+                compact = _compact_calendar_events(entry.get("events"), now)
+                if self._calendar_events.get(eid) != compact:
+                    self._calendar_events[eid] = compact
+                    changed = True
+        return changed
+
+    async def _async_refresh_and_push_calendars(self, calendar_ids: tuple[str, ...]) -> None:
+        if await self._async_refresh_calendar_events(calendar_ids):
+            states = [self._serialize(st) for eid in calendar_ids if (st := self._hass.states.get(eid)) is not None]
+            if states:
+                await self._async_safe_push_states(states)
+
     async def async_push_catalog(self) -> None:
         if not self._client.connected:
             return
         await self._async_refresh_weather_forecasts(self._allowed_ids)
+        await self._async_refresh_calendar_events(self._allowed_ids)
         entities = [
-            serialize_entity_state(st, self._hass, self._weather_forecasts.get(eid))
-            for eid in sorted(self._allowed_ids)
-            if (st := self._hass.states.get(eid)) is not None
+            self._serialize(st) for eid in sorted(self._allowed_ids) if (st := self._hass.states.get(eid)) is not None
         ]
         try:
             await self._client.async_push_entities(entities)
@@ -370,11 +510,12 @@ class WidgetEntitySync:
 
     async def _async_push_tracked_states(self, entity_ids: tuple[str, ...]) -> None:
         await self._async_refresh_weather_forecasts(entity_ids)
+        await self._async_refresh_calendar_events(entity_ids)
         states = []
         for eid in entity_ids:
             st = self._hass.states.get(eid)
             if st is not None:
-                states.append(serialize_entity_state(st, self._hass, self._weather_forecasts.get(eid)))
+                states.append(self._serialize(st))
         if states:
             await self._async_safe_push_states(states)
 

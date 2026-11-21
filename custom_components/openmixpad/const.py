@@ -19,6 +19,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "person",
     "device_tracker",
     "media_player",
+    "calendar",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is

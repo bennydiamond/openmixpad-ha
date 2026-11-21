@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 from homeassistant.core import State
+from homeassistant.util import dt as dt_util
 
 from custom_components.openmixpad.mdi import default_icon_for_entity
 from custom_components.openmixpad.widget_sync import (
+    _calendar_time,
+    _compact_calendar_events,
     _source_friendly_name,
     extract_ui_entity_ids,
     serialize_entity_state,
@@ -195,3 +199,73 @@ def test_person_source_friendly_name() -> None:
     assert _source_friendly_name(hass, {"source": "device_tracker.missing"}) == ""
     assert _source_friendly_name(hass, {}) == ""
     assert _source_friendly_name(None, attrs) == ""
+
+
+def test_calendar_time_is_local_text_and_all_day_is_a_date() -> None:
+    assert _calendar_time("2026-11-21") == ("2026-11-21", True)
+    assert _calendar_time("2026-11-21T19:30:00") == ("2026-11-21 19:30", False)  # no offset: already local
+    assert _calendar_time(datetime(2026, 11, 21, 19, 30)) == ("2026-11-21 19:30", False)
+    assert _calendar_time(None) is None
+    assert _calendar_time("not a date") is None
+    # With an offset the time is converted to Home Assistant's own timezone, whatever that is.
+    aware = datetime(2026, 11, 21, 19, 30, tzinfo=UTC)
+    expected = (dt_util.as_local(aware).strftime("%Y-%m-%d %H:%M"), False)
+    assert _calendar_time("2026-11-21T19:30:00+00:00") == expected
+    assert _calendar_time(aware) == expected
+
+
+def test_compact_calendar_events_keeps_recent_past_and_next_upcoming() -> None:
+    now = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
+
+    def ev(day: int, hour: int, summary: str, **extra: object) -> dict[str, object]:
+        # `day` counts from 1 November, so 40 is 10 December.
+        start = datetime(2026, 11, 1, hour, tzinfo=UTC) + timedelta(days=day - 1)
+        return {
+            "start": start.isoformat(),
+            "end": (start + timedelta(hours=1)).isoformat(),
+            "summary": summary,
+            **extra,
+        }
+
+    events = [ev(d, 9, f"past {d}") for d in range(10, 16)]  # six events, all ended
+    events.append({"start": "2026-11-21", "end": "2026-11-22", "summary": "All day today"})  # still on
+    events.append(ev(21, 11, "Ended this morning"))
+    events.append(ev(21, 11, "Running now", description="d" * 400, location="  Room 1  "))
+    events[-1]["end"] = "2026-11-21T13:00:00+00:00"
+    events += [ev(d, 15, f"later {d}") for d in range(22, 40)]  # many upcoming
+    events.append({"summary": "no start"})  # skipped
+    out = _compact_calendar_events(events, now)
+
+    summaries = [e["summary"] for e in out]
+    # Kept: the last three that ended and the first eight that have not. Shown in time order, so the all-day event
+    # of today (not over) comes before the timed event that ended this morning.
+    assert summaries[:6] == ["past 14", "past 15", "All day today", "Ended this morning", "Running now", "later 22"]
+    assert len(out) == 3 + 8
+    assert "no start" not in summaries
+    running = next(e for e in out if e["summary"] == "Running now")
+    assert running["location"] == "Room 1"
+    assert len(running["description"]) == 160
+    assert running["all_day"] is False
+    assert next(e for e in out if e["summary"] == "All day today")["all_day"] is True
+    assert _compact_calendar_events(None, now) == []
+
+
+def test_calendar_entity_gets_the_event_list_and_keeps_its_own_event() -> None:
+    st = State(
+        "calendar.work",
+        "on",
+        {
+            "message": "Stand-up",
+            "start_time": "2026-11-21 09:00:00",
+            "end_time": "2026-11-21 09:15:00",
+            "all_day": False,
+            "location": "Zoom",
+        },
+    )
+    events = [{"summary": "Stand-up", "start": "2026-11-21 09:00", "all_day": False}]
+    attrs = serialize_entity_state(st, None, None, events)["attributes"]
+    assert attrs["events"] == events
+    assert attrs["message"] == "Stand-up"
+    assert attrs["all_day"] is False
+    assert "events" not in serialize_entity_state(st)["attributes"]  # nothing fetched yet: just the entity's own
+    assert "events" not in serialize_entity_state(State("sensor.x", "1", {}), None, None, events)["attributes"]
