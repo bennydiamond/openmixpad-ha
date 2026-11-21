@@ -304,3 +304,35 @@ def test_todo_entity_gets_its_items_and_the_count_stays_the_state() -> None:
     # An empty list is still sent: the list really is empty (or everything is done).
     assert serialize_entity_state(st, None, None, None, [])["attributes"]["items"] == []
     assert "items" not in serialize_entity_state(State("sensor.x", "1", {}), None, None, None, items)["attributes"]
+
+
+def test_fan_attributes_are_forwarded_without_the_lists() -> None:
+    st = State(
+        "fan.living_room",
+        "on",
+        {
+            "friendly_name": "Living room fan",
+            "percentage": 66,
+            "percentage_step": 33.333333333333336,
+            "preset_mode": "auto",
+            "preset_modes": ["auto", "smart", "sleep"],  # a list: not forwarded
+            "oscillating": True,
+            "direction": "reverse",
+        },
+    )
+    attrs = serialize_entity_state(st)["attributes"]
+    assert attrs == {
+        "percentage": 66,
+        "percentage_step": 33.333333333333336,
+        "preset_mode": "auto",
+        "oscillating": True,
+        "direction": "reverse",
+    }
+
+
+def test_fan_gets_the_fan_icon_unless_it_has_its_own() -> None:
+    assert serialize_entity_state(State("fan.a", "on", {}))["icon"] == "mdi:fan"
+    assert serialize_entity_state(State("fan.a", "off", {}))["icon"] == "mdi:fan-off"
+    assert serialize_entity_state(State("fan.a", "unavailable", {}))["icon"] == "mdi:fan-off"
+    assert serialize_entity_state(State("fan.a", "on", {"icon": "mdi:ceiling-fan"}))["icon"] == "mdi:ceiling-fan"
+    assert default_icon_for_entity("fan.a", None, "on") == "mdi:fan"

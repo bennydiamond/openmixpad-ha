@@ -21,6 +21,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "media_player",
     "calendar",
     "todo",
+    "fan",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is

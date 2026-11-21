@@ -116,4 +116,7 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
         if pair:
             return pair[0] if (state or "").strip().lower() == "on" else pair[1]
         return "mdi:radiobox-marked" if (state or "").strip().lower() == "on" else "mdi:radiobox-blank"
+    if entity_id.startswith("fan."):
+        # What Home Assistant's own frontend shows for a fan that has no icon of its own.
+        return "mdi:fan" if (state or "").strip().lower() == "on" else "mdi:fan-off"
     return _SENSOR_DEVICE_CLASS_ICONS.get(dc, "mdi:eye")
