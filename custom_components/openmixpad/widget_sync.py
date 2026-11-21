@@ -26,6 +26,13 @@ _SKIP_ATTR_KEYS = frozenset(
         "state_class",
         "entity_picture",
         "supported_features",
+        # Location never leaves Home Assistant: person / device_tracker widgets show the zone name only.
+        "latitude",
+        "longitude",
+        "altitude",
+        "vertical_accuracy",
+        "course",
+        "speed",
     }
 )
 
@@ -109,6 +116,20 @@ def _extract_hi_lo_from_forecast(forecast: Any) -> tuple[float | None, float | N
     return hi_val, lo_val
 
 
+def _source_friendly_name(hass: Any, attrs: Any) -> str:
+    """Friendly name of the tracker entity named in a person's `source` attribute, or ''.
+
+    The device only knows the entities in the allowlist, so it cannot look this up itself.
+    """
+    source = str(attrs.get("source") or "").strip()
+    if hass is None or not source:
+        return ""
+    src_state = hass.states.get(source)
+    if src_state is None:
+        return ""
+    return str(src_state.attributes.get("friendly_name") or "").strip()
+
+
 def serialize_entity_state(
     st: State,
     hass: HomeAssistant | None = None,
@@ -141,6 +162,10 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
+    elif st.entity_id.startswith("person."):
+        source_name = _source_friendly_name(hass, attrs)
+        if source_name:
+            cleaned["source_name"] = source_name
     elif st.entity_id.startswith("climate.") and not unit:
         unit = str(attrs.get("temperature_unit") or "")
         if not unit and hass is not None:

@@ -7,7 +7,11 @@ import json
 from homeassistant.core import State
 
 from custom_components.openmixpad.mdi import default_icon_for_entity
-from custom_components.openmixpad.widget_sync import extract_ui_entity_ids, serialize_entity_state
+from custom_components.openmixpad.widget_sync import (
+    _source_friendly_name,
+    extract_ui_entity_ids,
+    serialize_entity_state,
+)
 
 
 def test_extract_ui_entity_ids_from_pages_and_main_page() -> None:
@@ -111,3 +115,49 @@ def test_serialize_climate_entity() -> None:
     assert payload["attributes"]["temperature"] == 21.5
     assert payload["attributes"]["hvac_action"] == "heating"
     assert payload["attributes"]["current_humidity"] == 44
+
+
+def test_serialize_person_never_forwards_location() -> None:
+    st = State(
+        "person.alice",
+        "home",
+        {
+            "friendly_name": "Alice",
+            "latitude": 45.5,
+            "longitude": -73.5,
+            "altitude": 30,
+            "vertical_accuracy": 5,
+            "course": 90,
+            "speed": 1.2,
+            "gps_accuracy": 12,
+            "source": "device_tracker.alice_phone",
+            "entity_picture": "/api/image/serve/abc/512x512",
+        },
+    )
+    attrs = serialize_entity_state(st)["attributes"]
+    assert attrs == {"gps_accuracy": 12, "source": "device_tracker.alice_phone"}
+
+
+class _FakeStates:
+    def __init__(self, states: dict[str, State]) -> None:
+        self._states = states
+
+    def get(self, entity_id: str) -> State | None:
+        return self._states.get(entity_id)
+
+
+class _FakeHass:
+    def __init__(self, states: dict[str, State]) -> None:
+        self.states = _FakeStates(states)
+
+
+def test_person_source_friendly_name() -> None:
+    tracker = State(
+        "device_tracker.iphone_17_bianka_private_ble_tracker", "home", {"friendly_name": "iPhone 17 Bianka"}
+    )
+    hass = _FakeHass({tracker.entity_id: tracker})
+    attrs = {"source": tracker.entity_id}
+    assert _source_friendly_name(hass, attrs) == "iPhone 17 Bianka"
+    assert _source_friendly_name(hass, {"source": "device_tracker.missing"}) == ""
+    assert _source_friendly_name(hass, {}) == ""
+    assert _source_friendly_name(None, attrs) == ""
