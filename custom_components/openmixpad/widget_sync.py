@@ -188,6 +188,33 @@ def _compact_calendar_events(events: Any, now: datetime) -> list[dict[str, Any]]
     return kept
 
 
+# A to-do entity's state is only the number of open items. To show the items, the integration asks the list for them
+# (todo.get_items) and sends a short list: the open ones, then a few that are done, in the list's own order.
+_TODO_OPEN_KEEP = 20
+_TODO_DONE_KEEP = 5
+
+
+def _compact_todo_items(items: Any) -> list[dict[str, Any]]:
+    """The open items (up to 20), then the done ones (up to 5), each with its title and, if it has one, its due time."""
+    if not isinstance(items, list):
+        return []
+    open_items: list[dict[str, Any]] = []
+    done_items: list[dict[str, Any]] = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        summary = str(it.get("summary") or "").strip()[:80]
+        if not summary:
+            continue
+        done = str(it.get("status") or "") == "completed"
+        item: dict[str, Any] = {"summary": summary, "done": done}
+        due = _calendar_time(it.get("due"))
+        if due is not None:
+            item["due"] = due[0]
+        (done_items if done else open_items).append(item)
+    return open_items[:_TODO_OPEN_KEEP] + done_items[:_TODO_DONE_KEEP]
+
+
 def _source_friendly_name(hass: Any, attrs: Any) -> str:
     """Friendly name of the tracker entity named in a person's `source` attribute, or ''.
 
@@ -207,6 +234,7 @@ def serialize_entity_state(
     hass: HomeAssistant | None = None,
     weather_forecast: list[dict[str, Any]] | None = None,
     calendar_events: list[dict[str, Any]] | None = None,
+    todo_items: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
@@ -248,6 +276,9 @@ def serialize_entity_state(
     elif st.entity_id.startswith("calendar."):
         if calendar_events:
             cleaned["events"] = calendar_events
+    elif st.entity_id.startswith("todo."):
+        if todo_items is not None:
+            cleaned["items"] = todo_items
     elif st.entity_id.startswith("climate.") and not unit:
         unit = str(attrs.get("temperature_unit") or "")
         if not unit and hass is not None:
@@ -327,6 +358,7 @@ class WidgetEntitySync:
         self._unsub_calendar_timer: Any = None
         self._weather_forecasts: dict[str, list[dict[str, Any]]] = {}
         self._calendar_events: dict[str, list[dict[str, Any]]] = {}
+        self._todo_items: dict[str, list[dict[str, Any]]] = {}
         self._was_connected = False
 
     def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
@@ -368,15 +400,22 @@ class WidgetEntitySync:
 
     @callback
     def _on_calendar_timer(self, _now: Any) -> None:
-        # A calendar's state changes only when an event starts or ends, so the list is also refreshed on a timer: it
-        # moves events into the past, and picks up events added in the meantime.
-        calendar_ids = tuple(eid for eid in self._tracked_ids if eid.startswith("calendar."))
-        if calendar_ids and self._client.connected:
-            self._hass.async_create_task(self._async_refresh_and_push_calendars(calendar_ids))
+        # A calendar's state changes only when an event starts or ends, and a to-do list's only when the number of open
+        # items changes (renaming an item does not), so their lists are also refreshed on a timer: it moves events into
+        # the past, and picks up changes made in the meantime.
+        ids = tuple(eid for eid in self._tracked_ids if eid.startswith(("calendar.", "todo.")))
+        if ids and self._client.connected:
+            self._hass.async_create_task(self._async_refresh_and_push_lists(ids))
 
     def _serialize(self, st: State) -> dict[str, Any]:
         eid = st.entity_id
-        return serialize_entity_state(st, self._hass, self._weather_forecasts.get(eid), self._calendar_events.get(eid))
+        return serialize_entity_state(
+            st,
+            self._hass,
+            self._weather_forecasts.get(eid),
+            self._calendar_events.get(eid),
+            self._todo_items.get(eid),
+        )
 
     @callback
     def _on_client_update(self) -> None:
@@ -413,9 +452,9 @@ class WidgetEntitySync:
             became_available = old_state is None or old_state.state in ("unavailable", "unknown")
             if eid not in self._weather_forecasts or became_available:
                 self._hass.async_create_task(self._async_refresh_and_push_weather((eid,)))
-        if eid.startswith("calendar.") and new_state.state not in ("unavailable", "unknown"):
+        if eid.startswith(("calendar.", "todo.")) and new_state.state not in ("unavailable", "unknown"):
             # The event the entity shows has changed (one started or ended): the list is stale too.
-            self._hass.async_create_task(self._async_refresh_and_push_calendars((eid,)))
+            self._hass.async_create_task(self._async_refresh_and_push_lists((eid,)))
 
     async def _async_refresh_weather_forecasts(self, entity_ids: Iterable[str]) -> bool:
         weather_ids = [
@@ -489,9 +528,43 @@ class WidgetEntitySync:
                     changed = True
         return changed
 
-    async def _async_refresh_and_push_calendars(self, calendar_ids: tuple[str, ...]) -> None:
-        if await self._async_refresh_calendar_events(calendar_ids):
-            states = [self._serialize(st) for eid in calendar_ids if (st := self._hass.states.get(eid)) is not None]
+    async def _async_refresh_todo_items(self, entity_ids: Iterable[str]) -> bool:
+        todo_ids = [
+            eid
+            for eid in entity_ids
+            if eid.startswith("todo.")
+            and (st := self._hass.states.get(eid)) is not None
+            and st.state not in ("unavailable", "unknown")
+        ]
+        if not todo_ids or not self._hass.services.has_service("todo", "get_items"):
+            return False
+        changed = False
+        for eid in todo_ids:
+            try:
+                resp = await self._hass.services.async_call(
+                    "todo",
+                    "get_items",
+                    {"entity_id": eid, "status": ["needs_action", "completed"]},
+                    blocking=True,
+                    return_response=True,
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Could not fetch to-do items for %s: %s", eid, err)
+                continue
+            entry = resp.get(eid) if isinstance(resp, dict) else None
+            if isinstance(entry, dict):
+                compact = _compact_todo_items(entry.get("items"))
+                if self._todo_items.get(eid) != compact:
+                    self._todo_items[eid] = compact
+                    changed = True
+        return changed
+
+    async def _async_refresh_and_push_lists(self, list_ids: tuple[str, ...]) -> None:
+        """Refresh the calendars' events and the to-do lists' items among list_ids, and push what changed."""
+        changed_calendars = await self._async_refresh_calendar_events(list_ids)
+        changed_todos = await self._async_refresh_todo_items(list_ids)
+        if changed_calendars or changed_todos:
+            states = [self._serialize(st) for eid in list_ids if (st := self._hass.states.get(eid)) is not None]
             if states:
                 await self._async_safe_push_states(states)
 
@@ -500,6 +573,7 @@ class WidgetEntitySync:
             return
         await self._async_refresh_weather_forecasts(self._allowed_ids)
         await self._async_refresh_calendar_events(self._allowed_ids)
+        await self._async_refresh_todo_items(self._allowed_ids)
         entities = [
             self._serialize(st) for eid in sorted(self._allowed_ids) if (st := self._hass.states.get(eid)) is not None
         ]
@@ -511,6 +585,7 @@ class WidgetEntitySync:
     async def _async_push_tracked_states(self, entity_ids: tuple[str, ...]) -> None:
         await self._async_refresh_weather_forecasts(entity_ids)
         await self._async_refresh_calendar_events(entity_ids)
+        await self._async_refresh_todo_items(entity_ids)
         states = []
         for eid in entity_ids:
             st = self._hass.states.get(eid)

@@ -12,6 +12,7 @@ from custom_components.openmixpad.mdi import default_icon_for_entity
 from custom_components.openmixpad.widget_sync import (
     _calendar_time,
     _compact_calendar_events,
+    _compact_todo_items,
     _source_friendly_name,
     extract_ui_entity_ids,
     serialize_entity_state,
@@ -269,3 +270,37 @@ def test_calendar_entity_gets_the_event_list_and_keeps_its_own_event() -> None:
     assert attrs["all_day"] is False
     assert "events" not in serialize_entity_state(st)["attributes"]  # nothing fetched yet: just the entity's own
     assert "events" not in serialize_entity_state(State("sensor.x", "1", {}), None, None, events)["attributes"]
+
+
+def test_compact_todo_items_keeps_open_then_a_few_done_in_order() -> None:
+    items: list[object] = [{"summary": f"open {i}", "status": "needs_action", "uid": str(i)} for i in range(25)]
+    items[3] = {"summary": "due soon", "status": "needs_action", "due": "2026-11-21"}
+    items[4] = {"summary": "due at", "status": "needs_action", "due": "2026-11-21T18:30:00+00:00"}
+    items[5] = {"summary": "  ", "status": "needs_action"}  # no title: skipped
+    items += [{"summary": f"done {i}", "status": "completed"} for i in range(8)]
+    items.append("not an item")
+    out = _compact_todo_items(items)
+
+    open_out = [i for i in out if not i["done"]]
+    done_out = [i for i in out if i["done"]]
+    assert len(open_out) == 20 and len(done_out) == 5
+    assert out[: len(open_out)] == open_out, "open items come first, in the list's own order"
+    assert [i["summary"] for i in open_out[:6]] == ["open 0", "open 1", "open 2", "due soon", "due at", "open 6"]
+    assert open_out[3]["due"] == "2026-11-21"  # a date stays a date
+    expected_due = dt_util.as_local(datetime(2026, 11, 21, 18, 30, tzinfo=UTC)).strftime("%Y-%m-%d %H:%M")
+    assert open_out[4]["due"] == expected_due
+    assert "due" not in open_out[0]
+    assert [i["summary"] for i in done_out] == [f"done {i}" for i in range(5)]
+    assert _compact_todo_items(None) == []
+
+
+def test_todo_entity_gets_its_items_and_the_count_stays_the_state() -> None:
+    st = State("todo.shopping_list", "2", {"friendly_name": "Shopping list"})
+    items = [{"summary": "Milk", "done": False}, {"summary": "Eggs", "done": False}]
+    payload = serialize_entity_state(st, None, None, None, items)
+    assert payload["state"] == "2"
+    assert payload["attributes"]["items"] == items
+    assert "items" not in serialize_entity_state(st)["attributes"]  # not fetched yet: just the count
+    # An empty list is still sent: the list really is empty (or everything is done).
+    assert serialize_entity_state(st, None, None, None, [])["attributes"]["items"] == []
+    assert "items" not in serialize_entity_state(State("sensor.x", "1", {}), None, None, None, items)["attributes"]
