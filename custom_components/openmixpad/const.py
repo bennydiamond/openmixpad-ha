@@ -14,6 +14,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "lock",
     "cover",
     "alarm_control_panel",
+    "vacuum",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is
