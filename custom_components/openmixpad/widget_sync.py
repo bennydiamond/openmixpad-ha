@@ -162,8 +162,9 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
-    elif st.entity_id.startswith(("person.", "device_tracker.")):
-        # The picture's address only, never its bytes: the device fetches and scales the image itself.
+    elif st.entity_id.startswith(("person.", "device_tracker.", "media_player.")):
+        # The picture's address only, never its bytes: the device fetches and scales the image itself. For a media
+        # player this is the album art, and the address changes with the track.
         picture = attrs.get("entity_picture")
         if isinstance(picture, str) and picture.strip():
             cleaned["entity_picture"] = picture.strip()

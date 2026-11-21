@@ -143,6 +143,29 @@ def test_serialize_person_never_forwards_location() -> None:
     }
 
 
+def test_entity_picture_is_forwarded_for_media_players_with_their_text() -> None:
+    art = "/api/media_player_proxy/media_player.kitchen?token=abc&cache=123"
+    st = State(
+        "media_player.kitchen",
+        "playing",
+        {
+            "friendly_name": "Kitchen",
+            "media_title": "Song",
+            "media_artist": "Band",
+            "media_album_name": "Album",
+            "volume_level": 0.4,
+            "source": "Radio",
+            "entity_picture": art,
+            "source_list": ["Radio", "TV"],  # a list: not forwarded
+        },
+    )
+    attrs = serialize_entity_state(st)["attributes"]
+    assert attrs["entity_picture"] == art
+    assert attrs["media_title"] == "Song"
+    assert attrs["volume_level"] == 0.4
+    assert "source_list" not in attrs
+
+
 def test_entity_picture_is_forwarded_for_people_and_trackers_only() -> None:
     pic = {"entity_picture": "/local/x.png"}
     assert serialize_entity_state(State("device_tracker.phone", "home", pic))["attributes"] == pic
