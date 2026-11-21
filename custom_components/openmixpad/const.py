@@ -15,6 +15,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "cover",
     "alarm_control_panel",
     "vacuum",
+    "lawn_mower",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is
