@@ -361,3 +361,31 @@ def test_humidifier_attributes_and_icon() -> None:
     assert "available_modes" not in attrs
     assert serialize_entity_state(State("humidifier.b", "off", {}))["icon"] == "mdi:air-humidifier-off"
     assert serialize_entity_state(State("humidifier.b", "on", {"icon": "mdi:water"}))["icon"] == "mdi:water"
+
+
+def test_water_heater_attributes_unit_and_icon() -> None:
+    st = State(
+        "water_heater.tank",
+        "eco",
+        {
+            "friendly_name": "Tank",
+            "operation_mode": "eco",
+            "operation_list": ["eco", "electric", "off"],  # a list: not forwarded
+            "temperature": 55,
+            "current_temperature": 48.5,
+            "away_mode": "on",
+            "min_temp": 40,
+            "max_temp": 60,
+            "temperature_unit": "°C",
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["icon"] == "mdi:water-boiler"
+    assert payload["unit"] == "°C"
+    attrs = payload["attributes"]
+    assert (attrs["operation_mode"], attrs["temperature"], attrs["current_temperature"]) == ("eco", 55, 48.5)
+    assert attrs["away_mode"] == "on"
+    assert "operation_list" not in attrs
+    assert serialize_entity_state(State("water_heater.t", "off", {}))["icon"] == "mdi:water-boiler-off"
+    assert serialize_entity_state(State("water_heater.t", "unavailable", {}))["icon"] == "mdi:water-boiler-off"
+    assert serialize_entity_state(State("water_heater.t", "gas", {}))["icon"] == "mdi:water-boiler"

@@ -116,6 +116,9 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
         if pair:
             return pair[0] if (state or "").strip().lower() == "on" else pair[1]
         return "mdi:radiobox-marked" if (state or "").strip().lower() == "on" else "mdi:radiobox-blank"
+    if entity_id.startswith("water_heater."):
+        # A water heater's state is its operation mode: "off" is the only state that means it is off.
+        return "mdi:water-boiler-off" if (state or "").strip().lower() in ("off", "unavailable") else "mdi:water-boiler"
     if entity_id.startswith("humidifier."):
         return "mdi:air-humidifier" if (state or "").strip().lower() == "on" else "mdi:air-humidifier-off"
     if entity_id.startswith("fan."):

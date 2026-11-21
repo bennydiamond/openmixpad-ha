@@ -279,7 +279,7 @@ def serialize_entity_state(
     elif st.entity_id.startswith("todo."):
         if todo_items is not None:
             cleaned["items"] = todo_items
-    elif st.entity_id.startswith("climate.") and not unit:
+    elif st.entity_id.startswith(("climate.", "water_heater.")) and not unit:
         unit = str(attrs.get("temperature_unit") or "")
         if not unit and hass is not None:
             unit = str(hass.config.units.temperature_unit or "")
