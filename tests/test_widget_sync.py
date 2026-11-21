@@ -336,3 +336,28 @@ def test_fan_gets_the_fan_icon_unless_it_has_its_own() -> None:
     assert serialize_entity_state(State("fan.a", "unavailable", {}))["icon"] == "mdi:fan-off"
     assert serialize_entity_state(State("fan.a", "on", {"icon": "mdi:ceiling-fan"}))["icon"] == "mdi:ceiling-fan"
     assert default_icon_for_entity("fan.a", None, "on") == "mdi:fan"
+
+
+def test_humidifier_attributes_and_icon() -> None:
+    st = State(
+        "humidifier.bedroom",
+        "on",
+        {
+            "friendly_name": "Bedroom humidifier",
+            "action": "humidifying",
+            "current_humidity": 45,
+            "humidity": 65,
+            "mode": "eco",
+            "available_modes": ["eco", "sleep"],  # a list: not forwarded
+            "min_humidity": 0,
+            "max_humidity": 100,
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["icon"] == "mdi:air-humidifier"
+    attrs = payload["attributes"]
+    assert attrs["action"] == "humidifying"
+    assert (attrs["current_humidity"], attrs["humidity"], attrs["mode"]) == (45, 65, "eco")
+    assert "available_modes" not in attrs
+    assert serialize_entity_state(State("humidifier.b", "off", {}))["icon"] == "mdi:air-humidifier-off"
+    assert serialize_entity_state(State("humidifier.b", "on", {"icon": "mdi:water"}))["icon"] == "mdi:water"
