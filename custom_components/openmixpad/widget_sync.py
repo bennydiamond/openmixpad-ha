@@ -1,15 +1,16 @@
-"""Sync Home Assistant sensor/binary_sensor catalog and live widget states to the MixPad."""
+"""Sync Home Assistant sensor/binary_sensor/weather catalog and live widget states to the MixPad."""
 
 from __future__ import annotations
 
 import json
 import logging
 from collections.abc import Iterable
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 
 from .api import MixpadClient, MixpadError
 from .mdi import default_icon_for_entity, resolve_mdi_svg_path
@@ -57,7 +58,62 @@ def _format_state_with_precision(hass: HomeAssistant | None, st: State) -> str:
     return st.state
 
 
-def serialize_entity_state(st: State, hass: HomeAssistant | None = None) -> dict[str, Any]:
+_FORECAST_KEEP_KEYS = (
+    "datetime",
+    "condition",
+    "temperature",
+    "templow",
+    "precipitation",
+    "precipitation_probability",
+    "humidity",
+    "wind_speed",
+    "wind_bearing",
+)
+
+
+def _compact_forecast_entries(forecast: Any, limit: int = 7) -> list[dict[str, Any]]:
+    if not isinstance(forecast, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in forecast[:limit]:
+        if not isinstance(item, dict):
+            continue
+        compact: dict[str, Any] = {}
+        for k in _FORECAST_KEEP_KEYS:
+            v = item.get(k)
+            if isinstance(v, (str, int, float)) and not isinstance(v, bool):
+                compact[k] = v
+        if compact:
+            out.append(compact)
+    return out
+
+
+def _extract_hi_lo_from_forecast(forecast: Any) -> tuple[float | None, float | None]:
+    if not isinstance(forecast, list) or not forecast:
+        return None, None
+    hi_val: float | None = None
+    lo_val: float | None = None
+    for item in forecast[:2]:
+        if not isinstance(item, dict):
+            continue
+        if hi_val is None:
+            hi = item.get("temperature")
+            if isinstance(hi, (int, float)) and not isinstance(hi, bool):
+                hi_val = float(hi)
+        if lo_val is None:
+            lo = item.get("templow")
+            if isinstance(lo, (int, float)) and not isinstance(lo, bool):
+                lo_val = float(lo)
+        if hi_val is not None and lo_val is not None:
+            break
+    return hi_val, lo_val
+
+
+def serialize_entity_state(
+    st: State,
+    hass: HomeAssistant | None = None,
+    weather_forecast: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
     device_class = str(attrs.get("device_class") or "")
@@ -70,16 +126,32 @@ def serialize_entity_state(st: State, hass: HomeAssistant | None = None) -> dict
         if fallback != icon:
             icon_svg = resolve_mdi_svg_path(fallback)
 
+    cleaned = _clean_attributes(dict(attrs))
+    unit = str(attrs.get("unit_of_measurement") or "")
+    if st.entity_id.startswith("weather."):
+        if not unit:
+            unit = str(attrs.get("temperature_unit") or "")
+        forecast_list = (
+            weather_forecast if weather_forecast is not None else _compact_forecast_entries(attrs.get("forecast"))
+        )
+        hi, lo = _extract_hi_lo_from_forecast(forecast_list)
+        if hi is not None:
+            cleaned["temp_high"] = hi
+        if lo is not None:
+            cleaned["temp_low"] = lo
+        if forecast_list:
+            cleaned["forecast"] = forecast_list
+
     return {
         "entity_id": st.entity_id,
         "name": str(attrs.get("friendly_name") or st.entity_id),
         "state": _format_state_with_precision(hass, st),
-        "unit": str(attrs.get("unit_of_measurement") or ""),
+        "unit": unit,
         "device_class": device_class,
         "state_class": str(attrs.get("state_class") or ""),
         "icon": icon,
         "icon_svg": icon_svg,
-        "attributes": _clean_attributes(dict(attrs)),
+        "attributes": cleaned,
         "last_changed": st.last_changed.isoformat() if st.last_changed else "",
     }
 
@@ -140,6 +212,8 @@ class WidgetEntitySync:
         self._tracked_ids: tuple[str, ...] = ()
         self._unsub_states: Any = None
         self._unsub_client: Any = None
+        self._unsub_weather_timer: Any = None
+        self._weather_forecasts: dict[str, list[dict[str, Any]]] = {}
         self._was_connected = False
 
     def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
@@ -152,6 +226,7 @@ class WidgetEntitySync:
     def start(self) -> None:
         self._client.on_entities_request = lambda: self._hass.async_create_task(self.async_push_catalog())
         self._unsub_client = self._client.add_listener(self._on_client_update)
+        self._unsub_weather_timer = async_track_time_interval(self._hass, self._on_weather_timer, timedelta(minutes=30))
         self._on_client_update()
 
     def stop(self) -> None:
@@ -161,7 +236,16 @@ class WidgetEntitySync:
         if self._unsub_client is not None:
             self._unsub_client()
             self._unsub_client = None
+        if self._unsub_weather_timer is not None:
+            self._unsub_weather_timer()
+            self._unsub_weather_timer = None
         self._client.on_entities_request = None
+
+    @callback
+    def _on_weather_timer(self, _now: Any) -> None:
+        weather_ids = tuple(eid for eid in self._tracked_ids if eid.startswith("weather."))
+        if weather_ids and self._client.connected:
+            self._hass.async_create_task(self._async_refresh_and_push_weather(weather_ids))
 
     @callback
     def _on_client_update(self) -> None:
@@ -190,14 +274,57 @@ class WidgetEntitySync:
         new_state = event.data.get("new_state")
         if not isinstance(new_state, State) or not self._client.connected:
             return
-        payload = [serialize_entity_state(new_state, self._hass)]
+        eid = new_state.entity_id
+        payload = [serialize_entity_state(new_state, self._hass, self._weather_forecasts.get(eid))]
         self._hass.async_create_task(self._async_safe_push_states(payload))
+        if eid.startswith("weather.") and new_state.state not in ("unavailable", "unknown"):
+            old_state = event.data.get("old_state")
+            became_available = old_state is None or old_state.state in ("unavailable", "unknown")
+            if eid not in self._weather_forecasts or became_available:
+                self._hass.async_create_task(self._async_refresh_and_push_weather((eid,)))
+
+    async def _async_refresh_weather_forecasts(self, entity_ids: Iterable[str]) -> bool:
+        weather_ids = [
+            eid
+            for eid in entity_ids
+            if eid.startswith("weather.")
+            and (st := self._hass.states.get(eid)) is not None
+            and st.state not in ("unavailable", "unknown")
+        ]
+        if not weather_ids or not self._hass.services.has_service("weather", "get_forecasts"):
+            return False
+        changed = False
+        for eid in weather_ids:
+            try:
+                resp = await self._hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": eid, "type": "daily"},
+                    blocking=True,
+                    return_response=True,
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Could not fetch daily forecast for %s: %s", eid, err)
+                continue
+            if isinstance(resp, dict):
+                entry = resp.get(eid)
+                if isinstance(entry, dict):
+                    compact = _compact_forecast_entries(entry.get("forecast"))
+                    if compact and self._weather_forecasts.get(eid) != compact:
+                        self._weather_forecasts[eid] = compact
+                        changed = True
+        return changed
+
+    async def _async_refresh_and_push_weather(self, weather_ids: tuple[str, ...]) -> None:
+        if await self._async_refresh_weather_forecasts(weather_ids):
+            await self._async_push_tracked_states(weather_ids)
 
     async def async_push_catalog(self) -> None:
         if not self._client.connected:
             return
+        await self._async_refresh_weather_forecasts(self._allowed_ids)
         entities = [
-            serialize_entity_state(st, self._hass)
+            serialize_entity_state(st, self._hass, self._weather_forecasts.get(eid))
             for eid in sorted(self._allowed_ids)
             if (st := self._hass.states.get(eid)) is not None
         ]
@@ -207,11 +334,12 @@ class WidgetEntitySync:
             _LOGGER.debug("Could not push HA entity catalog: %s", err)
 
     async def _async_push_tracked_states(self, entity_ids: tuple[str, ...]) -> None:
+        await self._async_refresh_weather_forecasts(entity_ids)
         states = []
         for eid in entity_ids:
             st = self._hass.states.get(eid)
             if st is not None:
-                states.append(serialize_entity_state(st, self._hass))
+                states.append(serialize_entity_state(st, self._hass, self._weather_forecasts.get(eid)))
         if states:
             await self._async_safe_push_states(states)
 

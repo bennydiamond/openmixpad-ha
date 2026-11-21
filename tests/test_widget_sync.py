@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 
+from homeassistant.core import State
+
 from custom_components.openmixpad.mdi import default_icon_for_entity
-from custom_components.openmixpad.widget_sync import extract_ui_entity_ids
+from custom_components.openmixpad.widget_sync import extract_ui_entity_ids, serialize_entity_state
 
 
 def test_extract_ui_entity_ids_from_pages_and_main_page() -> None:
@@ -41,3 +43,48 @@ def test_default_icon_for_entity_by_device_class_and_state() -> None:
     assert default_icon_for_entity("binary_sensor.garage", "garage_door", "off") == "mdi:garage"
     assert default_icon_for_entity("sensor.co2", "carbon_dioxide", "420") == "mdi:molecule-co2"
     assert default_icon_for_entity("sensor.rain", "precipitation", "2.5") == "mdi:weather-rainy"
+
+
+def test_serialize_weather_entity_with_forecast_and_optional_attrs() -> None:
+    st = State(
+        "weather.saint_hyacinthe_forecast",
+        "partlycloudy",
+        {
+            "friendly_name": "Saint-Hyacinthe",
+            "temperature": 18.4,
+            "temperature_unit": "°C",
+            "humidity": 62,
+            "wind_speed": 14,
+            "wind_speed_unit": "km/h",
+        },
+    )
+    payload = serialize_entity_state(
+        st,
+        weather_forecast=[{"condition": "partlycloudy", "temperature": 22.0, "templow": 9.0}],
+    )
+    assert payload["state"] == "partlycloudy"
+    assert payload["unit"] == "°C"
+    assert payload["attributes"]["temperature"] == 18.4
+    assert payload["attributes"]["humidity"] == 62
+    assert payload["attributes"]["temp_high"] == 22.0
+    assert payload["attributes"]["temp_low"] == 9.0
+    assert len(payload["attributes"]["forecast"]) == 1
+    assert "uv_index" not in payload["attributes"]
+
+
+def test_serialize_weather_nighttime_forecast_uses_next_day_high() -> None:
+    st = State(
+        "weather.saint_hyacinthe_forecast",
+        "clear-night",
+        {
+            "temperature": 4.3,
+            "temperature_unit": "°C",
+            "forecast": [
+                {"templow": 2},
+                {"temperature": 9, "templow": 1},
+            ],
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["attributes"]["temp_high"] == 9.0
+    assert payload["attributes"]["temp_low"] == 2.0
