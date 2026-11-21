@@ -54,6 +54,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
         instance_name=hass.config.location_name,
         cert_sha256=entry.data.get(CONF_CERT_SHA256, ""),
         ha_token=entry.data.get(CONF_HA_TOKEN, ""),
+        ha_port=getattr(hass.config.api, "port", 0) or 0,
+        ha_ssl=bool(getattr(hass.config.api, "use_ssl", False)),
     )
     client.on_token_received = lambda tok: hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_HA_TOKEN: tok}

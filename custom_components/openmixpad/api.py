@@ -108,6 +108,8 @@ class MixpadClient:
         instance_name: str = "",
         cert_sha256: str = "",
         ha_token: str = "",
+        ha_port: int = 0,
+        ha_ssl: bool = False,
     ) -> None:
         self._session = session
         self.host = host
@@ -118,6 +120,10 @@ class MixpadClient:
         # Which Home Assistant this is: the device keeps it as the association, and tells it apart from a browser.
         self._instance_id = instance_id
         self._instance_name = instance_name
+        # Where this Home Assistant's own web server listens, so the device can fetch pictures (/local/..., an
+        # uploaded person picture) from the address it sees this connection come from.
+        self._ha_port = ha_port
+        self._ha_ssl = ha_ssl
         # Called when the user asks, in the device's web console, to remove the association; the integration then
         # deletes the device from Home Assistant, which tells the device back.
         self.on_dissociate_request: Callable[[], None] | None = None
@@ -253,7 +259,14 @@ class MixpadClient:
                     delay = RECONNECT_MIN
                     if self._instance_id:
                         # Tell the device this connection is Home Assistant (it is what turns its pill green).
-                        await ws.send_json({"cmd": "ha.hello", "instance_id": self._instance_id})
+                        await ws.send_json(
+                            {
+                                "cmd": "ha.hello",
+                                "instance_id": self._instance_id,
+                                "ha_port": self._ha_port,
+                                "ha_ssl": self._ha_ssl,
+                            }
+                        )
                     await self._serve(ws)
             except (aiohttp.ClientError, TimeoutError, OSError) as err:
                 _LOGGER.debug("MixPad %s: %s", self.host, err)

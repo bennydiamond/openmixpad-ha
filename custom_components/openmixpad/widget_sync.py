@@ -162,10 +162,15 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
-    elif st.entity_id.startswith("person."):
-        source_name = _source_friendly_name(hass, attrs)
-        if source_name:
-            cleaned["source_name"] = source_name
+    elif st.entity_id.startswith(("person.", "device_tracker.")):
+        # The picture's address only, never its bytes: the device fetches and scales the image itself.
+        picture = attrs.get("entity_picture")
+        if isinstance(picture, str) and picture.strip():
+            cleaned["entity_picture"] = picture.strip()
+        if st.entity_id.startswith("person."):
+            source_name = _source_friendly_name(hass, attrs)
+            if source_name:
+                cleaned["source_name"] = source_name
     elif st.entity_id.startswith("climate.") and not unit:
         unit = str(attrs.get("temperature_unit") or "")
         if not unit and hass is not None:

@@ -135,7 +135,18 @@ def test_serialize_person_never_forwards_location() -> None:
         },
     )
     attrs = serialize_entity_state(st)["attributes"]
-    assert attrs == {"gps_accuracy": 12, "source": "device_tracker.alice_phone"}
+    # The picture's address is forwarded (the device fetches it), the location is not.
+    assert attrs == {
+        "gps_accuracy": 12,
+        "source": "device_tracker.alice_phone",
+        "entity_picture": "/api/image/serve/abc/512x512",
+    }
+
+
+def test_entity_picture_is_forwarded_for_people_and_trackers_only() -> None:
+    pic = {"entity_picture": "/local/x.png"}
+    assert serialize_entity_state(State("device_tracker.phone", "home", pic))["attributes"] == pic
+    assert "entity_picture" not in serialize_entity_state(State("sensor.camera_thing", "1", pic))["attributes"]
 
 
 class _FakeStates:
