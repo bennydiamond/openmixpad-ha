@@ -115,6 +115,9 @@
           "on": "On",
           "off": "Off"
         }
+      },
+      "lcd_page": {
+        "name": "LCD page"
       }
     },
     "switch": {

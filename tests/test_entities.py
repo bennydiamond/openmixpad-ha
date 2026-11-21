@@ -49,10 +49,14 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
 
 
 async def test_dimmer_switch_mode_is_not_exposed(hass: HomeAssistant, device: FakeDevice, entry) -> None:
-    """The dimmer/switch mode is changed on the device only; HA gets the curve and power-on choice."""
+    """The dimmer/switch mode is changed on the device only; HA gets the curve, power-on, and LCD page."""
     await _setup(hass, entry)
     selects = {s.entity_id for s in hass.states.async_all("select")}
-    assert selects == {"select.kitchen_dimming_curve", "select.kitchen_after_power_loss"}
+    assert selects == {
+        "select.kitchen_dimming_curve",
+        "select.kitchen_after_power_loss",
+        "select.kitchen_lcd_page",
+    }
     assert not [
         s.entity_id for s in hass.states.async_all() if "dimmer_mode" in s.entity_id or "switch_mode" in s.entity_id
     ]
@@ -205,3 +209,63 @@ async def test_two_devices_get_distinct_entity_ids(hass: HomeAssistant, device: 
     finally:
         await bedroom.stop()
         await twin.stop()
+
+
+async def test_lcd_page_select_and_deletion_fallback(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """LCD page select tracks ui.pages, sends ui.set_page, and resets to Page 0 if the selected page is deleted."""
+    import json
+
+    await _setup(hass, entry)
+
+    state = hass.states.get("select.kitchen_lcd_page")
+    assert state is not None
+    assert state.state == "Page 0"
+    assert state.attributes["options"] == ["Page 0"]
+
+    # Push a page registry update with two custom pages.
+    pages = [
+        {"id": "page_1", "title": "Sensors", "layout": "widgets", "slots": []},
+        {"id": "page_2", "title": "Media", "layout": "widgets", "slots": []},
+    ]
+    await device.push("config", {"namespace": "ui", "settings": {"pages": json.dumps(pages)}})
+    await settle(hass)
+
+    state = hass.states.get("select.kitchen_lcd_page")
+    assert state.attributes["options"] == ["Page 0", "Page 1: Sensors", "Page 2: Media"]
+    assert state.state == "Page 0"
+
+    # Select Page 1 ("Sensors").
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.kitchen_lcd_page", "option": "Page 1: Sensors"},
+        blocking=True,
+    )
+    assert {k: v for k, v in device.commands[-1].items() if k != "id"} == {"cmd": "ui.set_page", "page": 1}
+    assert hass.states.get("select.kitchen_lcd_page").state == "Page 1: Sensors"
+
+    # Delete page_1 in the LCD UI Editor while it is selected -> must return to Page 0.
+    device.commands.clear()
+    await device.push(
+        "config",
+        {"namespace": "ui", "settings": {"pages": json.dumps([pages[1]])}},
+    )
+    await settle(hass)
+
+    state = hass.states.get("select.kitchen_lcd_page")
+    assert state.attributes["options"] == ["Page 0", "Page 1: Media"]
+    assert state.state == "Page 0"
+    assert any(c.get("cmd") == "ui.set_page" and c.get("page") == 0 for c in device.commands)
+
+    # Select Page 1 ("Media"), then verify device-initiated page swipe back to Page 0 updates HA.
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.kitchen_lcd_page", "option": "Page 1: Media"},
+        blocking=True,
+    )
+    assert hass.states.get("select.kitchen_lcd_page").state == "Page 1: Media"
+
+    await device.push("display", {"current_page": 0})
+    await settle(hass)
+    assert hass.states.get("select.kitchen_lcd_page").state == "Page 0"
