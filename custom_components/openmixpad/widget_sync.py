@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
@@ -27,6 +28,8 @@ _SKIP_ATTR_KEYS = frozenset(
         "state_class",
         "entity_picture",
         "supported_features",
+        # A camera's own token: the device only needs the picture address that already carries it.
+        "access_token",
         # Location never leaves Home Assistant: person / device_tracker widgets show the zone name only.
         "latitude",
         "longitude",
@@ -263,9 +266,10 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
-    elif st.entity_id.startswith(("person.", "device_tracker.", "media_player.")):
+    elif st.entity_id.startswith(("person.", "device_tracker.", "media_player.", "camera.", "image.")):
         # The picture's address only, never its bytes: the device fetches and scales the image itself. For a media
-        # player this is the album art, and the address changes with the track.
+        # player this is the album art, and the address changes with the track; for a camera it is the snapshot
+        # address, which carries a token Home Assistant changes every 5 minutes.
         picture = attrs.get("entity_picture")
         if isinstance(picture, str) and picture.strip():
             cleaned["entity_picture"] = picture.strip()
@@ -370,6 +374,7 @@ class WidgetEntitySync:
 
     def start(self) -> None:
         self._client.on_entities_request = lambda: self._hass.async_create_task(self.async_push_catalog())
+        self._client.on_stream_request = self._on_stream_request
         self._unsub_client = self._client.add_listener(self._on_client_update)
         self._unsub_weather_timer = async_track_time_interval(self._hass, self._on_weather_timer, timedelta(minutes=30))
         self._unsub_calendar_timer = async_track_time_interval(
@@ -391,6 +396,29 @@ class WidgetEntitySync:
             self._unsub_calendar_timer()
             self._unsub_calendar_timer = None
         self._client.on_entities_request = None
+        self._client.on_stream_request = None
+
+    @callback
+    def _on_stream_request(self, entity_id: str) -> None:
+        self._hass.async_create_task(self._async_send_stream(entity_id))
+
+    async def _async_send_stream(self, entity_id: str) -> None:
+        """Ask Home Assistant for a camera's HLS stream, only now that the device wants it, and tell the device."""
+        entity_id = entity_id.strip()
+        if not entity_id.startswith("camera.") or entity_id not in self._allowed_ids:
+            return
+        try:
+            # Imported here: the camera component is only needed when a stream is asked for.
+            from homeassistant.components.camera import async_request_stream  # noqa: PLC0415
+
+            url = await async_request_stream(self._hass, entity_id, "hls")
+            result: dict[str, str] = {"url": url}
+        except (HomeAssistantError, ImportError) as err:
+            result = {"error": str(err) or "no stream"}
+        try:
+            await self._client.async_send_stream(entity_id, **result)
+        except MixpadError:
+            pass  # the device went away; it will ask again if it still wants the stream
 
     @callback
     def _on_weather_timer(self, _now: Any) -> None:

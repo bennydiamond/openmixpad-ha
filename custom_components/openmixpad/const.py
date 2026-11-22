@@ -44,6 +44,8 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "update",
     "siren",
     "remote",
+    "camera",
+    "image",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is

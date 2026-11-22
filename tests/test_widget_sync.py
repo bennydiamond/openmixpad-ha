@@ -478,6 +478,29 @@ def test_remote_icon_and_activity() -> None:
     assert serialize_entity_state(State("remote.hub", "off", {}))["icon"] == "mdi:remote-off"
 
 
+def test_camera_and_image_forward_the_picture_address_only() -> None:
+    cam = State(
+        "camera.door",
+        "streaming",
+        {
+            "friendly_name": "Door",
+            "entity_picture": "/api/camera_proxy/camera.door?token=abc",
+            "access_token": "abc",
+            "frontend_stream_type": "hls",
+        },
+    )
+    payload = serialize_entity_state(cam)
+    assert payload["icon"] == "mdi:video"
+    assert payload["attributes"]["entity_picture"] == "/api/camera_proxy/camera.door?token=abc"
+    assert "access_token" not in payload["attributes"]  # the address already carries it
+    assert serialize_entity_state(State("camera.door", "off", {}))["icon"] == "mdi:video-off"
+    img = State("image.map", "2026-11-22T10:00:00+00:00", {"entity_picture": "/api/image_proxy/image.map?token=x"})
+    payload = serialize_entity_state(img)
+    assert payload["icon"] == "mdi:image"
+    assert payload["attributes"]["entity_picture"] == "/api/image_proxy/image.map?token=x"
+    assert payload["state"] == "2026-11-22T10:00:00+00:00"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",

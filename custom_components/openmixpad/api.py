@@ -129,6 +129,8 @@ class MixpadClient:
         self.on_dissociate_request: Callable[[], None] | None = None
         self.on_icon_request: Callable[[], None] | None = None
         self.on_entities_request: Callable[[], None] | None = None
+        # Called with a camera's entity id when the device asks for the address of its stream (a card was tapped).
+        self.on_stream_request: Callable[[str], None] | None = None
         self.on_token_received: Callable[[str], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
@@ -329,6 +331,12 @@ class MixpadClient:
             if self.on_entities_request:
                 self.on_entities_request()
             return
+        if kind == "ha_request_stream":
+            # A camera card was tapped on the device: it wants to play that camera's stream.
+            entity_id = data.get("entity_id") if isinstance(data, dict) else None
+            if self.on_stream_request and isinstance(entity_id, str):
+                self.on_stream_request(entity_id)
+            return
         if not isinstance(data, dict):
             return
         if kind == "state":
@@ -392,6 +400,15 @@ class MixpadClient:
 
     async def async_push_entity_states(self, entities: list[dict[str, Any]]) -> None:
         await self.async_command(cmd="ha.entity_states", entities=entities)
+
+    async def async_send_stream(self, entity_id: str, url: str | None = None, error: str | None = None) -> None:
+        """Tell the device where a camera's stream can be played from, or why it cannot."""
+        payload: dict[str, Any] = {"entity_id": entity_id}
+        if url:
+            payload["url"] = url
+        if error:
+            payload["error"] = error
+        await self.async_command(cmd="ha.stream", **payload)
 
     async def async_media(self, **params: Any) -> Any:
         return await self.async_command(cmd="media", **params)
