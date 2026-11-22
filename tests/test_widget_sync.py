@@ -436,6 +436,30 @@ def test_air_quality_attributes_unit_and_icon() -> None:
     assert serialize_entity_state(State("air_quality.x", "5", {"icon": "mdi:blur"}))["icon"] == "mdi:blur"
 
 
+def test_update_attributes_and_icon() -> None:
+    st = State(
+        "update.bulb",
+        "on",
+        {
+            "friendly_name": "Bulb",
+            "installed_version": "1.93.3",
+            "latest_version": "1.94.2",
+            "title": "Philips Lamps Firmware",
+            "in_progress": False,
+            "update_percentage": None,
+            "release_summary": "Added support for effects",
+            "auto_update": False,
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["icon"] == "mdi:package-up"
+    attrs = payload["attributes"]
+    assert (attrs["installed_version"], attrs["latest_version"]) == ("1.93.3", "1.94.2")
+    assert (attrs["title"], attrs["in_progress"]) == ("Philips Lamps Firmware", False)
+    assert serialize_entity_state(State("update.b", "off", {}))["icon"] == "mdi:package"
+    assert serialize_entity_state(State("update.b", "on", {"icon": "mdi:chip"}))["icon"] == "mdi:chip"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",

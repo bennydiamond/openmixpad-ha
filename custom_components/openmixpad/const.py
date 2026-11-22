@@ -41,6 +41,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "input_text",
     "input_datetime",
     "input_button",
+    "update",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is
