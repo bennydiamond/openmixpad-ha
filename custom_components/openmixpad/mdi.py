@@ -123,6 +123,7 @@ _DOMAIN_DEFAULT_ICONS: dict[str, str] = {
     "button": "mdi:gesture-tap-button",
     "input_button": "mdi:gesture-tap-button",
     "event": "mdi:gesture-double-tap",
+    "siren": "mdi:bullhorn",  # siren/icons.json: the same for on and off
 }
 
 

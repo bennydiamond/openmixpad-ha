@@ -460,6 +460,15 @@ def test_update_attributes_and_icon() -> None:
     assert serialize_entity_state(State("update.b", "on", {"icon": "mdi:chip"}))["icon"] == "mdi:chip"
 
 
+def test_siren_icon_and_state() -> None:
+    tones = {"friendly_name": "Siren", "available_tones": ["fire", "alarm"]}
+    on = serialize_entity_state(State("siren.s", "on", tones))
+    assert on["icon"] == "mdi:bullhorn"
+    assert on["state"] == "on"
+    assert "available_tones" not in on["attributes"]  # a list: not forwarded
+    assert serialize_entity_state(State("siren.s", "off", {}))["icon"] == "mdi:bullhorn"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",
