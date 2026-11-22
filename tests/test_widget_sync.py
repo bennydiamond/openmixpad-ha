@@ -391,6 +391,30 @@ def test_water_heater_attributes_unit_and_icon() -> None:
     assert serialize_entity_state(State("water_heater.t", "gas", {}))["icon"] == "mdi:water-boiler"
 
 
+def test_valve_attributes_and_icon() -> None:
+    st = State(
+        "valve.garden",
+        "open",
+        {
+            "friendly_name": "Garden",
+            "device_class": "water",
+            "current_position": 70,
+            "is_closed": False,
+            "supported_features": 15,
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["icon"] == "mdi:valve-open"
+    attrs = payload["attributes"]
+    assert (attrs["current_position"], attrs["is_closed"]) == (70, False)
+    assert serialize_entity_state(State("valve.v", "closed", {}))["icon"] == "mdi:valve-closed"
+    assert serialize_entity_state(State("valve.v", "opening", {}))["icon"] == "mdi:valve"
+    assert serialize_entity_state(State("valve.v", "closing", {}))["icon"] == "mdi:valve"
+    gas = State("valve.gas", "closed", {"device_class": "gas"})
+    assert serialize_entity_state(gas)["icon"] == "mdi:meter-gas"
+    assert serialize_entity_state(State("valve.v", "open", {"icon": "mdi:water"}))["icon"] == "mdi:water"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",

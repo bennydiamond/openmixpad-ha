@@ -142,6 +142,14 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
     if entity_id.startswith("water_heater."):
         # A water heater's state is its operation mode: "off" is the only state that means it is off.
         return "mdi:water-boiler-off" if (state or "").strip().lower() in ("off", "unavailable") else "mdi:water-boiler"
+    if entity_id.startswith("valve."):
+        # What Home Assistant's own icon set (valve/icons.json) shows: a gas valve is a meter, otherwise open/closed.
+        if dc == "gas":
+            return "mdi:meter-gas"
+        st = (state or "").strip().lower()
+        if st == "closed":
+            return "mdi:valve-closed"
+        return "mdi:valve" if st in ("opening", "closing") else "mdi:valve-open"
     if entity_id.startswith("humidifier."):
         return "mdi:air-humidifier" if (state or "").strip().lower() == "on" else "mdi:air-humidifier-off"
     if entity_id.startswith("fan."):
