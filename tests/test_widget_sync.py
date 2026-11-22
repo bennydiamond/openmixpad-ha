@@ -501,6 +501,27 @@ def test_camera_and_image_forward_the_picture_address_only() -> None:
     assert payload["state"] == "2026-11-22T10:00:00+00:00"
 
 
+def test_geo_location_keeps_its_distance_and_never_its_coordinates() -> None:
+    from custom_components.openmixpad.const import SUPPORTED_EXPOSED_DOMAINS
+
+    assert "geo_location" in SUPPORTED_EXPOSED_DOMAINS  # the allowlist picker offers only these domains
+    quake = State(
+        "geo_location.quake",
+        "14.3",
+        {"source": "demo", "latitude": 0.02, "longitude": -0.12, "unit_of_measurement": "km", "magnitude": 4.5},
+    )
+    payload = serialize_entity_state(quake)
+    assert payload["state"] == "14.3"
+    assert payload["unit"] == "km"
+    assert payload["icon"] == "mdi:map-marker"
+    assert payload["attributes"]["source"] == "demo"
+    assert payload["attributes"]["magnitude"] == 4.5
+    assert "latitude" not in payload["attributes"]
+    assert "longitude" not in payload["attributes"]
+    own = State("geo_location.storm", "33.3", {"icon": "mdi:weather-lightning-rainy", "unit_of_measurement": "km"})
+    assert serialize_entity_state(own)["icon"] == "mdi:weather-lightning-rainy"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",

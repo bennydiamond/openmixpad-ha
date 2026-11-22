@@ -147,6 +147,8 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
         return "mdi:video-off" if (state or "").strip().lower() == "off" else "mdi:video"  # camera/icons.json
     if entity_id.startswith("image."):
         return "mdi:image"
+    if entity_id.startswith("geo_location."):
+        return "mdi:map-marker"  # geo_location/icons.json; feeds usually send their own, by event type
     if entity_id.startswith("remote."):
         return "mdi:remote-off" if (state or "").strip().lower() == "off" else "mdi:remote"  # remote/icons.json
     if entity_id.startswith("update."):

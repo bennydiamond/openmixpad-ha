@@ -46,6 +46,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "remote",
     "camera",
     "image",
+    "geo_location",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is
