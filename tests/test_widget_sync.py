@@ -469,6 +469,15 @@ def test_siren_icon_and_state() -> None:
     assert serialize_entity_state(State("siren.s", "off", {}))["icon"] == "mdi:bullhorn"
 
 
+def test_remote_icon_and_activity() -> None:
+    hub = State("remote.hub", "on", {"current_activity": "Watch TV", "activity_list": ["Watch TV", "PowerOff"]})
+    payload = serialize_entity_state(hub)
+    assert payload["icon"] == "mdi:remote"
+    assert payload["attributes"]["current_activity"] == "Watch TV"
+    assert "activity_list" not in payload["attributes"]  # a list: not forwarded
+    assert serialize_entity_state(State("remote.hub", "off", {}))["icon"] == "mdi:remote-off"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",

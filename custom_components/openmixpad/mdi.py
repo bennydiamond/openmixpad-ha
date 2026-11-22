@@ -143,6 +143,8 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
     if entity_id.startswith("water_heater."):
         # A water heater's state is its operation mode: "off" is the only state that means it is off.
         return "mdi:water-boiler-off" if (state or "").strip().lower() in ("off", "unavailable") else "mdi:water-boiler"
+    if entity_id.startswith("remote."):
+        return "mdi:remote-off" if (state or "").strip().lower() == "off" else "mdi:remote"  # remote/icons.json
     if entity_id.startswith("update."):
         # update/icons.json: a package with an arrow when an update is waiting, a plain one when it is not.
         return "mdi:package" if (state or "").strip().lower() == "off" else "mdi:package-up"
