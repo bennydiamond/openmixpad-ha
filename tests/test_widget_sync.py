@@ -415,6 +415,27 @@ def test_valve_attributes_and_icon() -> None:
     assert serialize_entity_state(State("valve.v", "open", {"icon": "mdi:water"}))["icon"] == "mdi:water"
 
 
+def test_air_quality_attributes_unit_and_icon() -> None:
+    st = State(
+        "air_quality.home",
+        "14",
+        {
+            "friendly_name": "Home",
+            "particulate_matter_2_5": 14,
+            "particulate_matter_10": 23,
+            "nitrogen_oxide": 100,
+            "unit_of_measurement": "µg/m³",
+            "attribution": "Powered by Home Assistant",
+        },
+    )
+    payload = serialize_entity_state(st)
+    assert payload["icon"] == "mdi:air-filter"
+    assert payload["unit"] == "µg/m³"
+    attrs = payload["attributes"]
+    assert (attrs["particulate_matter_2_5"], attrs["particulate_matter_10"], attrs["nitrogen_oxide"]) == (14, 23, 100)
+    assert serialize_entity_state(State("air_quality.x", "5", {"icon": "mdi:blur"}))["icon"] == "mdi:blur"
+
+
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
     expected = {
         "number.volume": "mdi:ray-vertex",

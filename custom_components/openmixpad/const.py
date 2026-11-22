@@ -25,6 +25,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "humidifier",
     "water_heater",
     "valve",
+    "air_quality",
     # Entities that hold one value, shown by the sensor widget.
     "number",
     "select",
