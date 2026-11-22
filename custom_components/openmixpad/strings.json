@@ -15,7 +15,7 @@
       },
       "reconfigure": {
         "title": "Exposed Entities",
-        "description": "Select the Home Assistant entities this OpenMixPad device is allowed to access.",
+        "description": "Select the Home Assistant entities this OpenMixPad device is allowed to access. Everything you select can be read on the device's screen and in its web console. Do not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
         "data": {
           "exposed_entities": "Entities to expose"
         }
@@ -35,7 +35,7 @@
     "step": {
       "init": {
         "title": "Exposed Entities",
-        "description": "Select the Home Assistant entities this OpenMixPad device is allowed to access.",
+        "description": "Select the Home Assistant entities this OpenMixPad device is allowed to access. Everything you select can be read on the device's screen and in its web console. Do not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
         "data": {
           "exposed_entities": "Entities to expose"
         }

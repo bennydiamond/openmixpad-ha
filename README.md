@@ -12,6 +12,10 @@ contract it speaks and the sensor reporting policy are in its
 [`docs/architecture/web_api_and_ha_integration.md`](https://github.com/bennydiamond/mixpad_rea/blob/main/docs/architecture/web_api_and_ha_integration.md)
 (section 4). This repository is included there as a git submodule at `integrations/home_assistant`.
 
+## What is exposed to the device
+
+By default nothing is: you choose the entities in **Entities to expose** (Reconfigure or Configure). Whatever you choose can be read on the device's screen and in its web console, so keep secrets out of the list. A `text` entity in `password` mode is the usual trap: the mode only makes Home Assistant's own forms show dots, the value is still plain text, the device's web console shows it in clear, and the screen reveals it on a long press. Location (latitude, longitude and the like) is never sent. The details are in the firmware repository's documentation (`secure_communication.md`, section 4).
+
 ## Installing
 
 Copy `custom_components/openmixpad` into the `custom_components` folder of your Home Assistant configuration and

@@ -24,6 +24,21 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "fan",
     "humidifier",
     "water_heater",
+    # Entities that hold one value, shown by the sensor widget.
+    "number",
+    "select",
+    "text",
+    "date",
+    "time",
+    "datetime",
+    "button",
+    "event",
+    "input_boolean",
+    "input_number",
+    "input_select",
+    "input_text",
+    "input_datetime",
+    "input_button",
 )
 
 # The device pushes a `sensors` frame every 5 s, so any silence longer than this means the link is

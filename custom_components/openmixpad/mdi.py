@@ -108,6 +108,24 @@ _SENSOR_DEVICE_CLASS_ICONS: dict[str, str] = {
 }
 
 
+# What Home Assistant's own frontend shows for these entities when they have no icon of their own.
+_DOMAIN_DEFAULT_ICONS: dict[str, str] = {
+    "number": "mdi:ray-vertex",
+    "input_number": "mdi:ray-vertex",
+    "select": "mdi:format-list-bulleted",
+    "input_select": "mdi:format-list-bulleted",
+    "text": "mdi:form-textbox",
+    "input_text": "mdi:form-textbox",
+    "date": "mdi:calendar",
+    "time": "mdi:clock-outline",
+    "datetime": "mdi:calendar-clock",
+    "input_datetime": "mdi:calendar-clock",
+    "button": "mdi:gesture-tap-button",
+    "input_button": "mdi:gesture-tap-button",
+    "event": "mdi:gesture-double-tap",
+}
+
+
 def default_icon_for_entity(entity_id: str, device_class: str | None, state: str | None) -> str:
     """Return a fallback `mdi:*` icon name based on domain, device_class, and state."""
     dc = (device_class or "").strip().lower()
@@ -116,6 +134,11 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
         if pair:
             return pair[0] if (state or "").strip().lower() == "on" else pair[1]
         return "mdi:radiobox-marked" if (state or "").strip().lower() == "on" else "mdi:radiobox-blank"
+    domain = entity_id.split(".", 1)[0]
+    if domain == "input_boolean":
+        return "mdi:toggle-switch" if (state or "").strip().lower() == "on" else "mdi:toggle-switch-off"
+    if domain in _DOMAIN_DEFAULT_ICONS:
+        return _DOMAIN_DEFAULT_ICONS[domain]
     if entity_id.startswith("water_heater."):
         # A water heater's state is its operation mode: "off" is the only state that means it is off.
         return "mdi:water-boiler-off" if (state or "").strip().lower() in ("off", "unavailable") else "mdi:water-boiler"

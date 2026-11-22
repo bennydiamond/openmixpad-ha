@@ -389,3 +389,38 @@ def test_water_heater_attributes_unit_and_icon() -> None:
     assert serialize_entity_state(State("water_heater.t", "off", {}))["icon"] == "mdi:water-boiler-off"
     assert serialize_entity_state(State("water_heater.t", "unavailable", {}))["icon"] == "mdi:water-boiler-off"
     assert serialize_entity_state(State("water_heater.t", "gas", {}))["icon"] == "mdi:water-boiler"
+
+
+def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
+    expected = {
+        "number.volume": "mdi:ray-vertex",
+        "input_number.x": "mdi:ray-vertex",
+        "select.speed": "mdi:format-list-bulleted",
+        "input_select.x": "mdi:format-list-bulleted",
+        "text.note": "mdi:form-textbox",
+        "input_text.x": "mdi:form-textbox",
+        "date.d": "mdi:calendar",
+        "time.t": "mdi:clock-outline",
+        "datetime.dt": "mdi:calendar-clock",
+        "input_datetime.x": "mdi:calendar-clock",
+        "button.push": "mdi:gesture-tap-button",
+        "input_button.x": "mdi:gesture-tap-button",
+        "event.doorbell": "mdi:gesture-double-tap",
+    }
+    for entity_id, icon in expected.items():
+        assert serialize_entity_state(State(entity_id, "x", {}))["icon"] == icon, entity_id
+    assert serialize_entity_state(State("input_boolean.x", "on", {}))["icon"] == "mdi:toggle-switch"
+    assert serialize_entity_state(State("input_boolean.x", "off", {}))["icon"] == "mdi:toggle-switch-off"
+    # An icon the entity sets itself wins.
+    assert serialize_entity_state(State("number.v", "1", {"icon": "mdi:volume-high"}))["icon"] == "mdi:volume-high"
+
+    attrs = serialize_entity_state(
+        State("number.volume", "42", {"min": 0, "max": 100, "step": 1, "mode": "slider", "unit_of_measurement": "%"})
+    )
+    assert attrs["unit"] == "%"
+    assert (attrs["attributes"]["min"], attrs["attributes"]["max"]) == (0, 100)
+    event_attrs = {"event_type": "single_click", "event_types": ["single_click"]}
+    event = serialize_entity_state(State("event.button", "2026-11-21T19:26:42+00:00", event_attrs))["attributes"]
+    assert event == {"event_type": "single_click"}  # the list of types is not sent
+    # A password-mode text keeps its mode, so the device can hide the value.
+    assert serialize_entity_state(State("text.pw", "secret", {"mode": "password"}))["attributes"]["mode"] == "password"
