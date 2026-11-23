@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -16,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import MixpadClient, MixpadError
 from .mdi import default_icon_for_entity, resolve_mdi_svg_path
+from .state_words import StateWords, locale_payload
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -238,6 +240,8 @@ def serialize_entity_state(
     weather_forecast: list[dict[str, Any]] | None = None,
     calendar_events: list[dict[str, Any]] | None = None,
     todo_items: list[dict[str, Any]] | None = None,
+    words: StateWords | None = None,
+    language: str = "",
 ) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
@@ -288,7 +292,8 @@ def serialize_entity_state(
         if not unit and hass is not None:
             unit = str(hass.config.units.temperature_unit or "")
 
-    return {
+    labels = words.labels_for(st, language) if words is not None else {}
+    payload = {
         "entity_id": st.entity_id,
         "name": str(attrs.get("friendly_name") or st.entity_id),
         "state": _format_state_with_precision(hass, st),
@@ -300,6 +305,9 @@ def serialize_entity_state(
         "attributes": cleaned,
         "last_changed": st.last_changed.isoformat() if st.last_changed else "",
     }
+    if labels:
+        payload["labels"] = labels
+    return payload
 
 
 def extract_ui_entity_ids(config: dict[str, Any]) -> list[str]:
@@ -364,6 +372,9 @@ class WidgetEntitySync:
         self._calendar_events: dict[str, list[dict[str, Any]]] = {}
         self._todo_items: dict[str, list[dict[str, Any]]] = {}
         self._was_connected = False
+        self._words = StateWords(hass)
+        self._unsub_config: Any = None
+        self._language_pushed = ""
 
     def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
         """Update the allowlist of exposed HA entities and push the new catalog."""
@@ -380,9 +391,13 @@ class WidgetEntitySync:
         self._unsub_calendar_timer = async_track_time_interval(
             self._hass, self._on_calendar_timer, timedelta(minutes=15)
         )
+        self._unsub_config = self._hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._on_core_config_update)
         self._on_client_update()
 
     def stop(self) -> None:
+        if self._unsub_config is not None:
+            self._unsub_config()
+            self._unsub_config = None
         if self._unsub_states is not None:
             self._unsub_states()
             self._unsub_states = None
@@ -435,6 +450,10 @@ class WidgetEntitySync:
         if ids and self._client.connected:
             self._hass.async_create_task(self._async_refresh_and_push_lists(ids))
 
+    def _language(self) -> str:
+        """The language the device's words are asked for: the instance's (the device's own setting comes later)."""
+        return str(self._hass.config.language or "")
+
     def _serialize(self, st: State) -> dict[str, Any]:
         eid = st.entity_id
         return serialize_entity_state(
@@ -443,7 +462,33 @@ class WidgetEntitySync:
             self._weather_forecasts.get(eid),
             self._calendar_events.get(eid),
             self._todo_items.get(eid),
+            self._words,
+            self._language(),
         )
+
+    @callback
+    def _on_core_config_update(self, event: Event) -> None:
+        """The instance's language, country, time zone or units changed: tell the device, with the new words."""
+        if not self._client.connected:
+            return
+        if self._language() == self._language_pushed:
+            self._hass.async_create_task(self.async_push_locale())  # the country, time zone or units changed
+        else:
+            self._hass.async_create_task(self._async_language_changed())
+
+    async def _async_language_changed(self) -> None:
+        self._words.clear()
+        await self.async_push_locale()
+        await self.async_push_catalog()
+
+    async def async_push_locale(self) -> None:
+        if not self._client.connected:
+            return
+        try:
+            await self._client.async_push_locale(locale_payload(self._hass))
+            self._language_pushed = self._language()
+        except MixpadError as err:
+            _LOGGER.debug("Could not push the HA locale: %s", err)
 
     @callback
     def _on_client_update(self) -> None:
@@ -599,6 +644,8 @@ class WidgetEntitySync:
     async def async_push_catalog(self) -> None:
         if not self._client.connected:
             return
+        await self.async_push_locale()
+        await self._words.async_prepare(self._language(), self._allowed_ids)
         await self._async_refresh_weather_forecasts(self._allowed_ids)
         await self._async_refresh_calendar_events(self._allowed_ids)
         await self._async_refresh_todo_items(self._allowed_ids)
@@ -611,6 +658,7 @@ class WidgetEntitySync:
             _LOGGER.debug("Could not push HA entity catalog: %s", err)
 
     async def _async_push_tracked_states(self, entity_ids: tuple[str, ...]) -> None:
+        await self._words.async_prepare(self._language(), entity_ids)
         await self._async_refresh_weather_forecasts(entity_ids)
         await self._async_refresh_calendar_events(entity_ids)
         await self._async_refresh_todo_items(entity_ids)

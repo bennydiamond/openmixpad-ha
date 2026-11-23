@@ -398,6 +398,10 @@ class MixpadClient:
     async def async_push_entities(self, entities: list[dict[str, Any]]) -> None:
         await self.async_command(cmd="ha.entities", entities=entities)
 
+    async def async_push_locale(self, locale: dict[str, Any]) -> None:
+        """Tell the device the instance's language, country, time zone and units."""
+        await self.async_command(cmd="ha.locale", locale=locale)
+
     async def async_push_entity_states(self, entities: list[dict[str, Any]]) -> None:
         await self.async_command(cmd="ha.entity_states", entities=entities)
 
