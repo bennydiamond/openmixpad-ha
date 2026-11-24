@@ -451,7 +451,12 @@ class WidgetEntitySync:
             self._hass.async_create_task(self._async_refresh_and_push_lists(ids))
 
     def _language(self) -> str:
-        """The language the device's words are asked for: the instance's (the device's own setting comes later)."""
+        """The language the device's words are asked for: the LCD's setting on the device (`locale.language_lcd`) when
+        it names one, else the instance's own language (`auto`, or nothing set). Home Assistant gives its words in any
+        language, so an English instance can feed a French LCD."""
+        setting = (self._client.config("locale", "language_lcd") or "").strip()
+        if setting and setting != "auto":
+            return setting
         return str(self._hass.config.language or "")
 
     def _serialize(self, st: State) -> dict[str, Any]:
@@ -495,6 +500,10 @@ class WidgetEntitySync:
         connected = self._client.connected
         if connected and not self._was_connected:
             self._hass.async_create_task(self.async_push_catalog())
+        elif connected and self._language_pushed and self._language() != self._language_pushed:
+            # the LCD's language was changed on the device: ask Home Assistant for its words in the new one
+            self._language_pushed = self._language()
+            self._hass.async_create_task(self._async_language_changed())
         self._was_connected = connected
 
         wanted = tuple(
