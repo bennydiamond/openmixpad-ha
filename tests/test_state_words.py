@@ -15,12 +15,12 @@ async def _words(hass: HomeAssistant, language: str, *entity_ids: str) -> StateW
     return words
 
 
-def test_english_is_not_sent() -> None:
-    assert not wants_words("en")
-    assert not wants_words("en-GB")
-    assert not wants_words("")
+def test_every_language_is_asked_for_english_included() -> None:
+    assert wants_words("en")
+    assert wants_words("en-GB")
     assert wants_words("fr")
     assert wants_words("pt-BR")
+    assert not wants_words("")
 
 
 async def test_a_lock_state_is_in_the_instance_language(hass: HomeAssistant) -> None:
@@ -72,11 +72,13 @@ async def test_nothing_is_invented(hass: HomeAssistant) -> None:
     assert words.labels_for(State("lock.front", "no_such_state"), "fr") == {}
 
 
-async def test_english_gets_no_labels(hass: HomeAssistant) -> None:
-    words = await _words(hass, "en", "lock.front")
-    assert words.labels_for(State("lock.front", "locked"), "en") == {}
+async def test_english_is_sent_like_any_language(hass: HomeAssistant) -> None:
+    words = await _words(hass, "en", "lock.front", "climate.ecobee")
+    assert words.labels_for(State("lock.front", "locked"), "en") == {"state": "Locked"}
+    st = State("climate.ecobee", "heat_cool", {"hvac_action": "heating"})
+    assert words.labels_for(st, "en") == {"state": "Heat/Cool", "hvac_action": "Heating"}
     payload = serialize_entity_state(State("lock.front", "locked"), hass, None, None, None, words, "en")
-    assert "labels" not in payload
+    assert payload["labels"] == {"state": "Locked"}
 
 
 async def test_an_unknown_language_falls_back_to_homeassistants_english(hass: HomeAssistant) -> None:

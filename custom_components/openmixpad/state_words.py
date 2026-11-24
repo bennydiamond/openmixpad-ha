@@ -12,9 +12,9 @@ The words are looked up where the frontend looks them up, most specific first:
 4. for the attributes whose value is a word (a climate's `hvac_action`, a humidifier's `action`), the domain's
    `state_attributes` words.
 
-A key that is not found is left out (never an empty word): the device then draws its own English. English itself is not
-sent: the device's English was written for its cards, and Home Assistant's English differs in small ways ("Armed away",
-"Up-to-date"), so an English device keeps what it has. See docs/architecture/localisation_design.md.
+A key that is not found is left out (never an empty word): the device then draws the word from its own permanent copy of
+Home Assistant's English. English is sent like every other language, because an entity's own words (an enum sensor's,
+from the integration that owns it) exist only in Home Assistant. See docs/architecture/localisation_design.md.
 """
 
 from __future__ import annotations
@@ -31,9 +31,8 @@ WORD_ATTRIBUTES = ("hvac_action", "action")
 
 
 def wants_words(language: str) -> bool:
-    """Whether the device is sent Home Assistant's words for this language (every language but English)."""
-    base = (language or "").strip().lower().replace("_", "-").split("-")[0]
-    return bool(base) and base != "en"
+    """Whether there is a language to ask Home Assistant for (an instance always has one)."""
+    return bool((language or "").strip())
 
 
 class StateWords:
