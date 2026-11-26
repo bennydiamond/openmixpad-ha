@@ -33,6 +33,8 @@ _SUPPORTED_FEATURES = (
     | MediaPlayerEntityFeature.VOLUME_STEP
     | MediaPlayerEntityFeature.SHUFFLE_SET
     | MediaPlayerEntityFeature.REPEAT_SET
+    | MediaPlayerEntityFeature.NEXT_TRACK
+    | MediaPlayerEntityFeature.PREVIOUS_TRACK
 )
 
 
@@ -153,6 +155,12 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
 
     async def async_set_repeat(self, repeat: RepeatMode) -> None:
         await self.client.async_media(action="repeat_set", repeat=str(repeat))
+
+    async def async_media_next_track(self) -> None:
+        await self.client.async_media(action="next_track")
+
+    async def async_media_previous_track(self) -> None:
+        await self.client.async_media(action="previous_track")
 
     async def async_browse_media(
         self,

@@ -9,8 +9,10 @@ from homeassistant.components.media_player import (
     ATTR_MEDIA_SHUFFLE,
     ATTR_MEDIA_VOLUME_LEVEL,
     ATTR_MEDIA_VOLUME_MUTED,
+    SERVICE_MEDIA_NEXT_TRACK,
     SERVICE_MEDIA_PAUSE,
     SERVICE_MEDIA_PLAY,
+    SERVICE_MEDIA_PREVIOUS_TRACK,
     SERVICE_MEDIA_STOP,
     SERVICE_PLAY_MEDIA,
     SERVICE_REPEAT_SET,
@@ -62,6 +64,8 @@ async def test_media_player_controls_and_state(hass: HomeAssistant, device: Fake
     assert st.attributes["supported_features"] & MediaPlayerEntityFeature.BROWSE_MEDIA
     assert st.attributes["supported_features"] & MediaPlayerEntityFeature.SHUFFLE_SET
     assert st.attributes["supported_features"] & MediaPlayerEntityFeature.REPEAT_SET
+    assert st.attributes["supported_features"] & MediaPlayerEntityFeature.NEXT_TRACK
+    assert st.attributes["supported_features"] & MediaPlayerEntityFeature.PREVIOUS_TRACK
 
     await hass.services.async_call(
         MEDIA_DOMAIN, SERVICE_VOLUME_SET, {ATTR_ENTITY_ID: entity_id, ATTR_MEDIA_VOLUME_LEVEL: 0.4}, blocking=True
@@ -86,6 +90,10 @@ async def test_media_player_controls_and_state(hass: HomeAssistant, device: Fake
     await hass.services.async_call(
         MEDIA_DOMAIN, SERVICE_REPEAT_SET, {ATTR_ENTITY_ID: entity_id, ATTR_MEDIA_REPEAT: RepeatMode.ONE}, blocking=True
     )
+    await hass.services.async_call(MEDIA_DOMAIN, SERVICE_MEDIA_NEXT_TRACK, {ATTR_ENTITY_ID: entity_id}, blocking=True)
+    await hass.services.async_call(
+        MEDIA_DOMAIN, SERVICE_MEDIA_PREVIOUS_TRACK, {ATTR_ENTITY_ID: entity_id}, blocking=True
+    )
 
     media_cmds = [c for c in device.commands if c.get("cmd") == "media"]
     assert [c["action"] for c in media_cmds] == [
@@ -99,6 +107,8 @@ async def test_media_player_controls_and_state(hass: HomeAssistant, device: Fake
         "stop",
         "shuffle_set",
         "repeat_set",
+        "next_track",
+        "previous_track",
     ]
     assert media_cmds[0]["volume_level"] == 0.4
     assert media_cmds[1]["is_volume_muted"] is True
