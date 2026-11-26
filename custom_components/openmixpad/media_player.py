@@ -12,6 +12,7 @@ from homeassistant.components.media_player import (
     MediaPlayerEntityFeature,
     MediaPlayerState,
     MediaType,
+    RepeatMode,
     async_process_play_media_url,
 )
 from homeassistant.core import HomeAssistant
@@ -30,6 +31,8 @@ _SUPPORTED_FEATURES = (
     | MediaPlayerEntityFeature.VOLUME_SET
     | MediaPlayerEntityFeature.VOLUME_MUTE
     | MediaPlayerEntityFeature.VOLUME_STEP
+    | MediaPlayerEntityFeature.SHUFFLE_SET
+    | MediaPlayerEntityFeature.REPEAT_SET
 )
 
 
@@ -92,6 +95,38 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
         val = self._media().get("media_title")
         return str(val) if val else None
 
+    @property
+    def media_artist(self) -> str | None:
+        val = self._media().get("media_artist")
+        return str(val) if val else None
+
+    @property
+    def media_album_name(self) -> str | None:
+        val = self._media().get("media_album_name")
+        return str(val) if val else None
+
+    @property
+    def shuffle(self) -> bool | None:
+        media = self._media()
+        if not media:
+            return None
+        val = media.get("shuffle")
+        if isinstance(val, bool):
+            return val
+        return False
+
+    @property
+    def repeat(self) -> RepeatMode | str | None:
+        media = self._media()
+        if not media:
+            return None
+        raw = str(media.get("repeat") or "off").lower()
+        if raw == "all":
+            return RepeatMode.ALL
+        if raw == "one":
+            return RepeatMode.ONE
+        return RepeatMode.OFF
+
     async def async_set_volume_level(self, volume: float) -> None:
         await self.client.async_media(action="volume_set", volume_level=max(0.0, min(1.0, float(volume))))
 
@@ -112,6 +147,12 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
 
     async def async_media_play(self) -> None:
         await self.client.async_media(action="resume")
+
+    async def async_set_shuffle(self, shuffle: bool) -> None:
+        await self.client.async_media(action="shuffle_set", shuffle=bool(shuffle))
+
+    async def async_set_repeat(self, repeat: RepeatMode) -> None:
+        await self.client.async_media(action="repeat_set", repeat=str(repeat))
 
     async def async_browse_media(
         self,
@@ -136,10 +177,21 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
             url = resolved.url
         url = async_process_play_media_url(self.hass, url)
         extra = kwargs.get("extra") or {}
-        title = str(extra.get("title") or "") if isinstance(extra, dict) else ""
+        meta = extra.get("metadata") if isinstance(extra, dict) else None
+        meta = meta if isinstance(meta, dict) else {}
+        title = str((extra.get("title") if isinstance(extra, dict) else None) or meta.get("title") or "")
+        artist = str((extra.get("artist") if isinstance(extra, dict) else None) or meta.get("artist") or "")
+        album = str(
+            (extra.get("album") if isinstance(extra, dict) else None)
+            or meta.get("albumName")
+            or meta.get("album")
+            or ""
+        )
         await self.client.async_media(
             action="play_media",
             media_content_id=url,
             media_content_type=str(media_type),
             media_title=title,
+            media_artist=artist,
+            media_album_name=album,
         )
