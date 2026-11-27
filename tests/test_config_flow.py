@@ -1,9 +1,10 @@
+import pytest
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
-from custom_components.openmixpad.const import CONF_EXPOSED_ENTITIES, DOMAIN
+from custom_components.openmixpad.const import CONF_CONTROLLABLE_ENTITIES, CONF_EXPOSED_ENTITIES, DOMAIN
 
 from .conftest import DEVICE_ID, FakeDevice, settle
 
@@ -53,7 +54,8 @@ async def test_reconfigure_updates_exposed_entities(hass: HomeAssistant, device:
     # Nothing exposed by default.
     assert device.ha_entities_pushes and device.ha_entities_pushes[-1] == []
 
-    # Reconfigure via reconfigure flow to expose only sensor.living_temp.
+    # Reconfigure via two-step reconfigure flow: Step 1 read-only, Step 2 controllable (non-actionable filtered out).
+    hass.states.async_set("media_player.tv", "playing")
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
     )
@@ -62,17 +64,33 @@ async def test_reconfigure_updates_exposed_entities(hass: HomeAssistant, device:
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_EXPOSED_ENTITIES: ["sensor.living_temp"]}
     )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure_controllable"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_CONTROLLABLE_ENTITIES: ["sensor.living_temp"]}
+        )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CONTROLLABLE_ENTITIES: ["media_player.tv"]}
+    )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     await settle(hass)
 
     assert entry.options[CONF_EXPOSED_ENTITIES] == ["sensor.living_temp"]
-    assert [e["entity_id"] for e in device.ha_entities_pushes[-1]] == ["sensor.living_temp"]
+    assert entry.options[CONF_CONTROLLABLE_ENTITIES] == ["media_player.tv"]
+    assert [e["entity_id"] for e in device.ha_entities_pushes[-1]] == ["media_player.tv", "sensor.living_temp"]
 
-    # Options flow updates exposed entities live as well.
+    # Two-step options flow updates both allowlists live as well.
     opt_result = await hass.config_entries.options.async_init(entry.entry_id)
     assert opt_result["type"] is FlowResultType.FORM
+    assert opt_result["step_id"] == "init"
     opt_result = await hass.config_entries.options.async_configure(opt_result["flow_id"], {CONF_EXPOSED_ENTITIES: []})
+    assert opt_result["type"] is FlowResultType.FORM
+    assert opt_result["step_id"] == "controllable"
+    opt_result = await hass.config_entries.options.async_configure(
+        opt_result["flow_id"], {CONF_CONTROLLABLE_ENTITIES: []}
+    )
     assert opt_result["type"] is FlowResultType.CREATE_ENTRY
     await settle(hass)
 

@@ -13,7 +13,13 @@ from homeassistant.helpers import instance_id
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import MixpadAssociationError, MixpadClient, MixpadError, ssl_for_fingerprint
-from .const import CONF_CERT_SHA256, CONF_EXPOSED_ENTITIES, CONF_HA_TOKEN, FIRST_STATE_TIMEOUT
+from .const import (
+    CONF_CERT_SHA256,
+    CONF_CONTROLLABLE_ENTITIES,
+    CONF_EXPOSED_ENTITIES,
+    CONF_HA_TOKEN,
+    FIRST_STATE_TIMEOUT,
+)
 from .entity import dimmer_mode
 from .widget_sync import WidgetEntitySync
 
@@ -73,12 +79,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
 
     # "Remove association" in the device's web console: Home Assistant deletes the device, which tells it back.
     client.on_dissociate_request = lambda: hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
-    widget_sync = WidgetEntitySync(hass, client, entry.options.get(CONF_EXPOSED_ENTITIES, ()))
+    widget_sync = WidgetEntitySync(
+        hass,
+        client,
+        entry.options.get(CONF_EXPOSED_ENTITIES, ()),
+        entry.options.get(CONF_CONTROLLABLE_ENTITIES, ()),
+    )
     widget_sync.start()
     entry.async_on_unload(widget_sync.stop)
 
     async def _on_entry_updated(_hass: HomeAssistant, updated: MixpadConfigEntry) -> None:
-        widget_sync.update_exposed_entities(updated.options.get(CONF_EXPOSED_ENTITIES, ()))
+        widget_sync.update_entities(
+            updated.options.get(CONF_EXPOSED_ENTITIES, ()),
+            updated.options.get(CONF_CONTROLLABLE_ENTITIES, ()),
+        )
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     entry.async_on_unload(client.async_stop)

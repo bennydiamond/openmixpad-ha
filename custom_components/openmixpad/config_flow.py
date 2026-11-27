@@ -13,7 +13,15 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import auth_from
 from .api import MixpadAuthError, MixpadError, async_fetch_cert_sha256, async_get_info
-from .const import CONF_CERT_SHA256, CONF_EXPOSED_ENTITIES, CONF_PORT_DEFAULT, DOMAIN, SUPPORTED_EXPOSED_DOMAINS
+from .const import (
+    CONF_CERT_SHA256,
+    CONF_CONTROLLABLE_ENTITIES,
+    CONF_EXPOSED_ENTITIES,
+    CONF_PORT_DEFAULT,
+    DOMAIN,
+    SUPPORTED_CONTROLLABLE_DOMAINS,
+    SUPPORTED_EXPOSED_DOMAINS,
+)
 
 
 def _exposed_entities_schema(current: list[str] | tuple[str, ...] | None) -> vol.Schema:
@@ -30,6 +38,35 @@ def _exposed_entities_schema(current: list[str] | tuple[str, ...] | None) -> vol
             )
         }
     )
+
+
+def _controllable_entities_schema(current: list[str] | tuple[str, ...] | None) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_CONTROLLABLE_ENTITIES,
+                default=list(current or ()),
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain=list(SUPPORTED_CONTROLLABLE_DOMAINS),
+                    multiple=True,
+                )
+            )
+        }
+    )
+
+
+def _filter_controllable(entities: Any) -> list[str]:
+    if not isinstance(entities, (list, tuple)):
+        return []
+    allowed = set(SUPPORTED_CONTROLLABLE_DOMAINS)
+    out: list[str] = []
+    for raw in entities:
+        if isinstance(raw, str):
+            eid = raw.strip()
+            if "." in eid and eid.split(".", 1)[0] in allowed:
+                out.append(eid)
+    return out
 
 
 class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -82,16 +119,29 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
         if user_input is not None:
+            self._reconfigure_exposed = list(user_input.get(CONF_EXPOSED_ENTITIES, ()))
+            return await self.async_step_reconfigure_controllable()
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_exposed_entities_schema(entry.options.get(CONF_EXPOSED_ENTITIES)),
+        )
+
+    async def async_step_reconfigure_controllable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
             return self.async_update_reload_and_abort(
                 entry,
                 options={
                     **entry.options,
-                    CONF_EXPOSED_ENTITIES: list(user_input.get(CONF_EXPOSED_ENTITIES, ())),
+                    CONF_EXPOSED_ENTITIES: getattr(
+                        self, "_reconfigure_exposed", list(entry.options.get(CONF_EXPOSED_ENTITIES, ()))
+                    ),
+                    CONF_CONTROLLABLE_ENTITIES: _filter_controllable(user_input.get(CONF_CONTROLLABLE_ENTITIES, ())),
                 },
             )
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=_exposed_entities_schema(entry.options.get(CONF_EXPOSED_ENTITIES)),
+            step_id="reconfigure_controllable",
+            data_schema=_controllable_entities_schema(entry.options.get(CONF_CONTROLLABLE_ENTITIES)),
         )
 
     @staticmethod
@@ -101,16 +151,29 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class MixpadOptionsFlow(OptionsFlow):
+    def __init__(self) -> None:
+        self._exposed: list[str] = []
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._exposed = list(user_input.get(CONF_EXPOSED_ENTITIES, ()))
+            return await self.async_step_controllable()
+        return self.async_show_form(
+            step_id="init",
+            data_schema=_exposed_entities_schema(self.config_entry.options.get(CONF_EXPOSED_ENTITIES)),
+        )
+
+    async def async_step_controllable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(
                 title="",
                 data={
                     **self.config_entry.options,
-                    CONF_EXPOSED_ENTITIES: list(user_input.get(CONF_EXPOSED_ENTITIES, ())),
+                    CONF_EXPOSED_ENTITIES: self._exposed,
+                    CONF_CONTROLLABLE_ENTITIES: _filter_controllable(user_input.get(CONF_CONTROLLABLE_ENTITIES, ())),
                 },
             )
         return self.async_show_form(
-            step_id="init",
-            data_schema=_exposed_entities_schema(self.config_entry.options.get(CONF_EXPOSED_ENTITIES)),
+            step_id="controllable",
+            data_schema=_controllable_entities_schema(self.config_entry.options.get(CONF_CONTROLLABLE_ENTITIES)),
         )

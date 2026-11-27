@@ -558,3 +558,40 @@ def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attrib
     assert event == {"event_type": "single_click"}  # the list of types is not sent
     # A password-mode text keeps its mode, so the device can hide the value.
     assert serialize_entity_state(State("text.pw", "secret", {"mode": "password"}))["attributes"]["mode"] == "password"
+
+
+def test_media_player_capabilities_and_bounded_lists() -> None:
+    from homeassistant.components.media_player import MediaPlayerEntityFeature
+
+    from custom_components.openmixpad.widget_sync import redact_action_data
+
+    features = (
+        MediaPlayerEntityFeature.PLAY
+        | MediaPlayerEntityFeature.PAUSE
+        | MediaPlayerEntityFeature.VOLUME_STEP
+        | MediaPlayerEntityFeature.SELECT_SOURCE
+    )
+    st = State(
+        "media_player.tv",
+        "playing",
+        {
+            "supported_features": int(features),
+            "source_list": ["HDMI 1", "Spotify"],
+            "sound_mode_list": ["Movie", "Music"],
+        },
+    )
+    ro = serialize_entity_state(st, readonly_allowed=True, controllable=False)
+    assert ro["readonly_allowed"] is True
+    assert ro["controllable"] is False
+    assert "capabilities" not in ro
+    assert "source_list" not in ro["attributes"]
+
+    ctrl = serialize_entity_state(st, readonly_allowed=False, controllable=True)
+    assert ctrl["readonly_allowed"] is False
+    assert ctrl["controllable"] is True
+    assert ctrl["capabilities"] == ["play", "pause", "volume_step", "select_source"]
+    assert ctrl["attributes"]["source_list"] == ["HDMI 1", "Spotify"]
+    assert ctrl["attributes"]["sound_mode_list"] == ["Movie", "Music"]
+
+    redacted = redact_action_data({"code": "1234", "pin": "9999", "volume_level": 0.5})
+    assert redacted == {"code": "***", "pin": "***", "volume_level": 0.5}

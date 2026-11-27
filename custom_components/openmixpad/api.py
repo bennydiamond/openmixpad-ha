@@ -131,6 +131,8 @@ class MixpadClient:
         self.on_entities_request: Callable[[], None] | None = None
         # Called with a camera's entity id when the device asks for the address of its stream (a card was tapped).
         self.on_stream_request: Callable[[str], None] | None = None
+        # Called with an action payload dict when an interactive widget sends ha_action.
+        self.on_action_request: Callable[[dict[str, Any]], None] | None = None
         self.on_token_received: Callable[[str], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
@@ -337,6 +339,10 @@ class MixpadClient:
             if self.on_stream_request and isinstance(entity_id, str):
                 self.on_stream_request(entity_id)
             return
+        if kind == "ha_action":
+            if self.on_action_request and isinstance(data, dict):
+                self.on_action_request(data)
+            return
         if not isinstance(data, dict):
             return
         if kind == "state":
@@ -413,6 +419,13 @@ class MixpadClient:
         if error:
             payload["error"] = error
         await self.async_command(cmd="ha.stream", **payload)
+
+    async def async_send_action_result(self, req_id: str, ok: bool, error: str = "") -> None:
+        """Report the outcome of a ha_action request back to the device."""
+        payload: dict[str, Any] = {"req_id": req_id, "ok": ok}
+        if error:
+            payload["error"] = error
+        await self.async_command(cmd="ha.action_result", **payload)
 
     async def async_media(self, **params: Any) -> Any:
         return await self.async_command(cmd="media", **params)

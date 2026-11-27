@@ -16,8 +16,107 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.util import dt as dt_util
 
 from .api import MixpadClient, MixpadError
+from .const import SUPPORTED_CONTROLLABLE_DOMAINS
 from .mdi import default_icon_for_entity, resolve_mdi_svg_path
 from .state_words import StateWords, locale_payload
+
+_SENSITIVE_ACTION_KEYS = frozenset({"code", "pin", "password", "token"})
+_MAX_PICKER_ITEMS = 30
+_MAX_PICKER_ITEM_LEN = 60
+
+_MEDIA_PLAYER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "media_play": frozenset(),
+    "media_pause": frozenset(),
+    "media_play_pause": frozenset(),
+    "media_stop": frozenset(),
+    "media_next_track": frozenset(),
+    "media_previous_track": frozenset(),
+    "media_seek": frozenset({"seek_position"}),
+    "volume_set": frozenset({"volume_level"}),
+    "volume_up": frozenset(),
+    "volume_down": frozenset(),
+    "volume_mute": frozenset({"is_volume_muted"}),
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "select_source": frozenset({"source"}),
+    "select_sound_mode": frozenset({"sound_mode"}),
+    "shuffle_set": frozenset({"shuffle"}),
+    "repeat_set": frozenset({"repeat"}),
+}
+
+
+def redact_action_data(data: Any) -> dict[str, Any]:
+    """Return a copy of action service_data with secret keys replaced by '***'."""
+    if not isinstance(data, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k, v in data.items():
+        ks = str(k)
+        if ks.lower() in _SENSITIVE_ACTION_KEYS:
+            out[ks] = "***"
+        elif isinstance(v, dict):
+            out[ks] = redact_action_data(v)
+        else:
+            out[ks] = v
+    return out
+
+
+def _redact_error_text(text: str, data: Any) -> str:
+    if not isinstance(data, dict) or not text:
+        return text
+    for k, v in data.items():
+        if str(k).lower() in _SENSITIVE_ACTION_KEYS and isinstance(v, str) and v:
+            text = text.replace(v, "***")
+    return text
+
+
+def _bounded_string_list(raw: Any) -> list[str]:
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, str):
+            s = item.strip()[:_MAX_PICKER_ITEM_LEN]
+            if s:
+                out.append(s)
+                if len(out) >= _MAX_PICKER_ITEMS:
+                    break
+    return out
+
+
+def _extract_capabilities(st: State) -> list[str]:
+    """Translate Home Assistant's supported_features bitmask into named capabilities."""
+    domain = st.entity_id.split(".", 1)[0] if "." in st.entity_id else ""
+    raw_features = st.attributes.get("supported_features", 0)
+    try:
+        features = int(raw_features or 0)
+    except TypeError, ValueError:
+        features = 0
+    if domain == "media_player":
+        from homeassistant.components.media_player import MediaPlayerEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            (MediaPlayerEntityFeature.PLAY, "play"),
+            (MediaPlayerEntityFeature.PAUSE, "pause"),
+            (MediaPlayerEntityFeature.STOP, "stop"),
+            (MediaPlayerEntityFeature.NEXT_TRACK, "next_track"),
+            (MediaPlayerEntityFeature.PREVIOUS_TRACK, "previous_track"),
+            (MediaPlayerEntityFeature.SEEK, "seek"),
+            (MediaPlayerEntityFeature.VOLUME_SET, "volume_set"),
+            (MediaPlayerEntityFeature.VOLUME_STEP, "volume_step"),
+            (MediaPlayerEntityFeature.VOLUME_MUTE, "volume_mute"),
+            (MediaPlayerEntityFeature.TURN_ON, "turn_on"),
+            (MediaPlayerEntityFeature.TURN_OFF, "turn_off"),
+            (MediaPlayerEntityFeature.SELECT_SOURCE, "select_source"),
+            (MediaPlayerEntityFeature.SELECT_SOUND_MODE, "select_sound_mode"),
+            (MediaPlayerEntityFeature.SHUFFLE_SET, "shuffle_set"),
+            (MediaPlayerEntityFeature.REPEAT_SET, "repeat_set"),
+            (MediaPlayerEntityFeature.BROWSE_MEDIA, "browse_media"),
+            (MediaPlayerEntityFeature.PLAY_MEDIA, "play_media"),
+        )
+        return [name for flag, name in mapping if features & flag]
+    return []
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -242,6 +341,8 @@ def serialize_entity_state(
     todo_items: list[dict[str, Any]] | None = None,
     words: StateWords | None = None,
     language: str = "",
+    readonly_allowed: bool = True,
+    controllable: bool = False,
 ) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
@@ -281,6 +382,13 @@ def serialize_entity_state(
             source_name = _source_friendly_name(hass, attrs)
             if source_name:
                 cleaned["source_name"] = source_name
+        if controllable and st.entity_id.startswith("media_player."):
+            sources = _bounded_string_list(attrs.get("source_list"))
+            if sources:
+                cleaned["source_list"] = sources
+            sound_modes = _bounded_string_list(attrs.get("sound_mode_list"))
+            if sound_modes:
+                cleaned["sound_mode_list"] = sound_modes
     elif st.entity_id.startswith("calendar."):
         if calendar_events:
             cleaned["events"] = calendar_events
@@ -293,7 +401,7 @@ def serialize_entity_state(
             unit = str(hass.config.units.temperature_unit or "")
 
     labels = words.labels_for(st, language) if words is not None else {}
-    payload = {
+    payload: dict[str, Any] = {
         "entity_id": st.entity_id,
         "name": str(attrs.get("friendly_name") or st.entity_id),
         "state": _format_state_with_precision(hass, st),
@@ -304,7 +412,13 @@ def serialize_entity_state(
         "icon_svg": icon_svg,
         "attributes": cleaned,
         "last_changed": st.last_changed.isoformat() if st.last_changed else "",
+        "readonly_allowed": readonly_allowed,
+        "controllable": controllable,
     }
+    if controllable:
+        caps = _extract_capabilities(st)
+        if caps:
+            payload["capabilities"] = caps
     if labels:
         payload["labels"] = labels
     return payload
@@ -357,12 +471,13 @@ class WidgetEntitySync:
         hass: HomeAssistant,
         client: MixpadClient,
         exposed_entities: Iterable[str] = (),
+        controllable_entities: Iterable[str] = (),
     ) -> None:
         self._hass = hass
         self._client = client
-        self._allowed_ids: frozenset[str] = frozenset(
-            eid.strip() for eid in exposed_entities if isinstance(eid, str) and eid.strip()
-        )
+        self._allowed_ids: frozenset[str] = self._normalize_ids(exposed_entities)
+        self._controllable_ids: frozenset[str] = self._normalize_controllable(controllable_entities)
+        self._catalog_ids: frozenset[str] = self._allowed_ids | self._controllable_ids
         self._tracked_ids: tuple[str, ...] = ()
         self._unsub_states: Any = None
         self._unsub_client: Any = None
@@ -376,16 +491,42 @@ class WidgetEntitySync:
         self._unsub_config: Any = None
         self._language_pushed = ""
 
-    def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
-        """Update the allowlist of exposed HA entities and push the new catalog."""
-        self._allowed_ids = frozenset(eid.strip() for eid in exposed_entities if isinstance(eid, str) and eid.strip())
+    @staticmethod
+    def _normalize_ids(entities: Iterable[str]) -> frozenset[str]:
+        return frozenset(eid.strip() for eid in entities if isinstance(eid, str) and eid.strip())
+
+    @staticmethod
+    def _normalize_controllable(entities: Iterable[str]) -> frozenset[str]:
+        allowed_domains = set(SUPPORTED_CONTROLLABLE_DOMAINS)
+        out: set[str] = set()
+        for raw in entities:
+            if isinstance(raw, str):
+                eid = raw.strip()
+                if "." in eid and eid.split(".", 1)[0] in allowed_domains:
+                    out.add(eid)
+        return frozenset(out)
+
+    def update_entities(
+        self,
+        exposed_entities: Iterable[str],
+        controllable_entities: Iterable[str] = (),
+    ) -> None:
+        """Update the read-only and controllable allowlists and push the new catalog."""
+        self._allowed_ids = self._normalize_ids(exposed_entities)
+        self._controllable_ids = self._normalize_controllable(controllable_entities)
+        self._catalog_ids = self._allowed_ids | self._controllable_ids
         self._on_client_update()
         if self._client.connected:
             self._hass.async_create_task(self.async_push_catalog())
 
+    def update_exposed_entities(self, exposed_entities: Iterable[str]) -> None:
+        """Update the allowlist of exposed HA entities and push the new catalog."""
+        self.update_entities(exposed_entities, self._controllable_ids)
+
     def start(self) -> None:
         self._client.on_entities_request = lambda: self._hass.async_create_task(self.async_push_catalog())
         self._client.on_stream_request = self._on_stream_request
+        self._client.on_action_request = self._on_action_request
         self._unsub_client = self._client.add_listener(self._on_client_update)
         self._unsub_weather_timer = async_track_time_interval(self._hass, self._on_weather_timer, timedelta(minutes=30))
         self._unsub_calendar_timer = async_track_time_interval(
@@ -412,6 +553,81 @@ class WidgetEntitySync:
             self._unsub_calendar_timer = None
         self._client.on_entities_request = None
         self._client.on_stream_request = None
+        self._client.on_action_request = None
+
+    @callback
+    def _on_action_request(self, payload: dict[str, Any]) -> None:
+        self._hass.async_create_task(self._async_handle_action(payload))
+
+    async def _async_handle_action(self, payload: dict[str, Any]) -> None:
+        """Validate and dispatch an interactive widget service call against Home Assistant."""
+        req_id = str(payload.get("req_id") or "").strip()
+        entity_id = str(payload.get("entity_id") or "").strip()
+        service = str(payload.get("service") or "").strip()
+        raw_data = payload.get("data")
+        if raw_data is None:
+            raw_data = {}
+        if not isinstance(raw_data, dict):
+            await self._send_action_result(req_id, False, "invalid action data")
+            return
+
+        if "." not in entity_id:
+            await self._send_action_result(req_id, False, "invalid entity_id")
+            return
+        domain = entity_id.split(".", 1)[0]
+        if domain not in SUPPORTED_CONTROLLABLE_DOMAINS or entity_id not in self._controllable_ids:
+            _LOGGER.warning(
+                "Rejected ha_action for non-controllable entity %s (service=%s, data=%s)",
+                entity_id,
+                service,
+                redact_action_data(raw_data),
+            )
+            await self._send_action_result(req_id, False, f"entity {entity_id} is not in controllable_entities")
+            return
+
+        allowed_services = _MEDIA_PLAYER_ALLOWED_SERVICES if domain == "media_player" else None
+        if allowed_services is None or service not in allowed_services:
+            _LOGGER.warning(
+                "Rejected ha_action service %s.%s for %s (data=%s)",
+                domain,
+                service,
+                entity_id,
+                redact_action_data(raw_data),
+            )
+            await self._send_action_result(req_id, False, f"service {domain}.{service} is not allowed")
+            return
+
+        allowed_params = allowed_services[service]
+        service_data = {k: v for k, v in raw_data.items() if k in allowed_params}
+        _LOGGER.debug(
+            "Dispatching ha_action %s.%s on %s (data=%s)",
+            domain,
+            service,
+            entity_id,
+            redact_action_data(service_data),
+        )
+        try:
+            await self._hass.services.async_call(
+                domain,
+                service,
+                service_data,
+                target={"entity_id": entity_id},
+                blocking=True,
+            )
+        except Exception as err:  # noqa: BLE001
+            err_msg = _redact_error_text(str(err) or "service call failed", raw_data)
+            _LOGGER.warning("ha_action %s.%s on %s failed: %s", domain, service, entity_id, err_msg)
+            await self._send_action_result(req_id, False, err_msg)
+            return
+        await self._send_action_result(req_id, True)
+
+    async def _send_action_result(self, req_id: str, ok: bool, error: str = "") -> None:
+        if not req_id or not self._client.connected:
+            return
+        try:
+            await self._client.async_send_action_result(req_id, ok, error)
+        except MixpadError:
+            pass
 
     @callback
     def _on_stream_request(self, entity_id: str) -> None:
@@ -469,6 +685,8 @@ class WidgetEntitySync:
             self._todo_items.get(eid),
             self._words,
             self._language(),
+            readonly_allowed=eid in self._allowed_ids,
+            controllable=eid in self._controllable_ids,
         )
 
     @callback
@@ -507,7 +725,7 @@ class WidgetEntitySync:
         self._was_connected = connected
 
         wanted = tuple(
-            eid for eid in extract_ui_entity_ids(self._client.state.get("config", {})) if eid in self._allowed_ids
+            eid for eid in extract_ui_entity_ids(self._client.state.get("config", {})) if eid in self._catalog_ids
         )
         if wanted != self._tracked_ids:
             self._tracked_ids = wanted
@@ -654,12 +872,12 @@ class WidgetEntitySync:
         if not self._client.connected:
             return
         await self.async_push_locale()
-        await self._words.async_prepare(self._language(), self._allowed_ids)
-        await self._async_refresh_weather_forecasts(self._allowed_ids)
-        await self._async_refresh_calendar_events(self._allowed_ids)
-        await self._async_refresh_todo_items(self._allowed_ids)
+        await self._words.async_prepare(self._language(), self._catalog_ids)
+        await self._async_refresh_weather_forecasts(self._catalog_ids)
+        await self._async_refresh_calendar_events(self._catalog_ids)
+        await self._async_refresh_todo_items(self._catalog_ids)
         entities = [
-            self._serialize(st) for eid in sorted(self._allowed_ids) if (st := self._hass.states.get(eid)) is not None
+            self._serialize(st) for eid in sorted(self._catalog_ids) if (st := self._hass.states.get(eid)) is not None
         ]
         try:
             await self._client.async_push_entities(entities)

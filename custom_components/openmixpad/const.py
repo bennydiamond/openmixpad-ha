@@ -6,6 +6,42 @@ CONF_PORT_DEFAULT = 443
 CONF_CERT_SHA256 = "cert_sha256"
 CONF_HA_TOKEN = "ha_token"
 CONF_EXPOSED_ENTITIES = "exposed_entities"
+CONF_CONTROLLABLE_ENTITIES = "controllable_entities"
+SUPPORTED_CONTROLLABLE_DOMAINS = (
+    "media_player",
+    "light",
+    "switch",
+    "input_boolean",
+    "automation",
+    "button",
+    "input_button",
+    "scene",
+    "script",
+    "cover",
+    "valve",
+    "climate",
+    "fan",
+    "humidifier",
+    "water_heater",
+    "lock",
+    "alarm_control_panel",
+    "vacuum",
+    "lawn_mower",
+    "todo",
+    "number",
+    "input_number",
+    "select",
+    "input_select",
+    "date",
+    "time",
+    "datetime",
+    "input_datetime",
+    "siren",
+    "remote",
+    "update",
+    "timer",
+    "counter",
+)
 SUPPORTED_EXPOSED_DOMAINS = (
     "sensor",
     "binary_sensor",
