@@ -34,6 +34,8 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "time",
     "datetime",
     "button",
+    "scene",
+    "switch",
     "event",
     "input_boolean",
     "input_number",

@@ -536,12 +536,15 @@ def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attrib
         "input_datetime.x": "mdi:calendar-clock",
         "button.push": "mdi:gesture-tap-button",
         "input_button.x": "mdi:gesture-tap-button",
+        "scene.evening": "mdi:palette",
         "event.doorbell": "mdi:gesture-double-tap",
     }
     for entity_id, icon in expected.items():
         assert serialize_entity_state(State(entity_id, "x", {}))["icon"] == icon, entity_id
     assert serialize_entity_state(State("input_boolean.x", "on", {}))["icon"] == "mdi:toggle-switch"
     assert serialize_entity_state(State("input_boolean.x", "off", {}))["icon"] == "mdi:toggle-switch-off"
+    assert serialize_entity_state(State("switch.x", "on", {}))["icon"] == "mdi:toggle-switch"
+    assert serialize_entity_state(State("switch.x", "off", {}))["icon"] == "mdi:toggle-switch-off"
     # An icon the entity sets itself wins.
     assert serialize_entity_state(State("number.v", "1", {"icon": "mdi:volume-high"}))["icon"] == "mdi:volume-high"
 

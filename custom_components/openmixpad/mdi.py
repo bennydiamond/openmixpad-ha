@@ -122,6 +122,7 @@ _DOMAIN_DEFAULT_ICONS: dict[str, str] = {
     "input_datetime": "mdi:calendar-clock",
     "button": "mdi:gesture-tap-button",
     "input_button": "mdi:gesture-tap-button",
+    "scene": "mdi:palette",
     "event": "mdi:gesture-double-tap",
     "siren": "mdi:bullhorn",  # siren/icons.json: the same for on and off
 }
@@ -136,7 +137,7 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
             return pair[0] if (state or "").strip().lower() == "on" else pair[1]
         return "mdi:radiobox-marked" if (state or "").strip().lower() == "on" else "mdi:radiobox-blank"
     domain = entity_id.split(".", 1)[0]
-    if domain == "input_boolean":
+    if domain in ("input_boolean", "switch"):
         return "mdi:toggle-switch" if (state or "").strip().lower() == "on" else "mdi:toggle-switch-off"
     if domain in _DOMAIN_DEFAULT_ICONS:
         return _DOMAIN_DEFAULT_ICONS[domain]
