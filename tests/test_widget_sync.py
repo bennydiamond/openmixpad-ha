@@ -50,6 +50,10 @@ def test_extract_ui_entity_ids_from_pages_and_main_page() -> None:
 def test_default_icon_for_entity_by_device_class_and_state() -> None:
     assert default_icon_for_entity("binary_sensor.garage", "garage_door", "on") == "mdi:garage-open"
     assert default_icon_for_entity("binary_sensor.garage", "garage_door", "off") == "mdi:garage"
+    assert default_icon_for_entity("binary_sensor.lux", "light", "on") == "mdi:brightness-7"
+    assert default_icon_for_entity("binary_sensor.lux", "light", "off") == "mdi:brightness-5"
+    assert default_icon_for_entity("light.kitchen", None, "on") == "mdi:lightbulb"
+    assert default_icon_for_entity("light.kitchen", None, "off") == "mdi:lightbulb-outline"
     assert default_icon_for_entity("sensor.co2", "carbon_dioxide", "420") == "mdi:molecule-co2"
     assert default_icon_for_entity("sensor.rain", "precipitation", "2.5") == "mdi:weather-rainy"
 

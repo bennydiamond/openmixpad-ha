@@ -71,7 +71,7 @@ _BINARY_DEVICE_CLASS_ICONS: dict[str, tuple[str, str]] = {
     "safety": ("mdi:shield-alert", "mdi:shield-check"),
     "tamper": ("mdi:alert-octagon", "mdi:shield-check"),
     "vibration": ("mdi:vibrate", "mdi:cellphone"),
-    "light": ("mdi:lightbulb", "mdi:lightbulb-outline"),
+    "light": ("mdi:brightness-7", "mdi:brightness-5"),
 }
 
 _SENSOR_DEVICE_CLASS_ICONS: dict[str, str] = {
@@ -137,6 +137,8 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
             return pair[0] if (state or "").strip().lower() == "on" else pair[1]
         return "mdi:radiobox-marked" if (state or "").strip().lower() == "on" else "mdi:radiobox-blank"
     domain = entity_id.split(".", 1)[0]
+    if domain == "light":
+        return "mdi:lightbulb" if (state or "").strip().lower() == "on" else "mdi:lightbulb-outline"
     if domain in ("input_boolean", "switch"):
         return "mdi:toggle-switch" if (state or "").strip().lower() == "on" else "mdi:toggle-switch-off"
     if domain in _DOMAIN_DEFAULT_ICONS:
