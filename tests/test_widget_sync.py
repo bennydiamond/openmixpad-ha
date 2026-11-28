@@ -595,3 +595,69 @@ def test_media_player_capabilities_and_bounded_lists() -> None:
 
     redacted = redact_action_data({"code": "1234", "pin": "9999", "volume_level": 0.5})
     assert redacted == {"code": "***", "pin": "***", "volume_level": 0.5}
+
+
+def test_light_capabilities_mireds_and_effect_capping() -> None:
+    from homeassistant.components.light import LightEntityFeature
+
+    features = LightEntityFeature.EFFECT | LightEntityFeature.TRANSITION
+    st = State(
+        "light.living_room",
+        "on",
+        {
+            "supported_features": int(features),
+            "supported_color_modes": ["color_temp", "rgb"],
+            "brightness": 128,
+            "color_temp": 250,
+            "min_mireds": 153,
+            "max_mireds": 500,
+            "rgb_color": [255, 149, 0],
+            "effect_list": [f"Effect {i} " + ("x" * 50) for i in range(40)],
+        },
+    )
+    ro = serialize_entity_state(st, readonly_allowed=True, controllable=False)
+    assert ro["controllable"] is False
+    assert "capabilities" not in ro
+    assert "effect_list" not in ro["attributes"]
+    assert ro["attributes"]["color_temp_kelvin"] == 4000
+    assert ro["attributes"]["min_color_temp_kelvin"] == 2000
+    assert ro["attributes"]["max_color_temp_kelvin"] == 6536
+    assert ro["attributes"]["rgb_color"] == [255, 149, 0]
+
+    ctrl = serialize_entity_state(st, readonly_allowed=False, controllable=True)
+    assert ctrl["controllable"] is True
+    assert ctrl["capabilities"] == ["brightness", "color", "color_temp", "effect", "on_off", "transition"]
+    effects = ctrl["attributes"]["effect_list"]
+    assert len(effects) == 32
+    assert all(len(item) <= 40 for item in effects)
+
+
+def test_light_service_data_validation(hass) -> None:
+    from custom_components.openmixpad.widget_sync import _validate_light_service_data
+
+    hass.states.async_set(
+        "light.desk",
+        "on",
+        {
+            "min_color_temp_kelvin": 2700,
+            "max_color_temp_kelvin": 6500,
+            "effect_list": ["Rainbow", "Pulse"],
+        },
+    )
+    data = {
+        "brightness_pct": 150,
+        "color_temp_kelvin": 1800,
+        "rgb_color": [300, -5, 128],
+        "effect": "Rainbow",
+        "transition": 15,
+    }
+    assert _validate_light_service_data(hass, "light.desk", data) is None
+    assert data == {
+        "brightness_pct": 100,
+        "color_temp_kelvin": 2700,
+        "rgb_color": [255, 0, 128],
+        "effect": "Rainbow",
+        "transition": 10.0,
+    }
+    assert _validate_light_service_data(hass, "light.desk", {"effect": "Unknown"}) == "effect is not in effect_list"
+    assert _validate_light_service_data(hass, "light.desk", {"rgb_color": [1, 2]}) == "invalid rgb_color"

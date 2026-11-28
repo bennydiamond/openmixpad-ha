@@ -24,6 +24,12 @@ _SENSITIVE_ACTION_KEYS = frozenset({"code", "pin", "password", "token"})
 _MAX_PICKER_ITEMS = 30
 _MAX_PICKER_ITEM_LEN = 60
 
+_LIGHT_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset({"brightness_pct", "brightness", "color_temp_kelvin", "rgb_color", "effect", "transition"}),
+    "turn_off": frozenset({"transition"}),
+    "toggle": frozenset(),
+}
+
 _MEDIA_PLAYER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "media_play": frozenset(),
     "media_pause": frozenset(),
@@ -70,18 +76,88 @@ def _redact_error_text(text: str, data: Any) -> str:
     return text
 
 
-def _bounded_string_list(raw: Any) -> list[str]:
+def _bounded_string_list(
+    raw: Any,
+    *,
+    max_items: int = _MAX_PICKER_ITEMS,
+    max_len: int = _MAX_PICKER_ITEM_LEN,
+) -> list[str]:
     if not isinstance(raw, (list, tuple)):
         return []
     out: list[str] = []
     for item in raw:
         if isinstance(item, str):
-            s = item.strip()[:_MAX_PICKER_ITEM_LEN]
+            s = item.strip()[:max_len]
             if s:
                 out.append(s)
-                if len(out) >= _MAX_PICKER_ITEMS:
+                if len(out) >= max_items:
                     break
     return out
+
+
+def _mired_to_kelvin(raw: Any) -> int | None:
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw > 0:
+        return round(1_000_000 / raw)
+    return None
+
+
+def _validate_light_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate and clamp light service arguments in-place; returns error message on invalid input."""
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+
+    if "brightness_pct" in service_data:
+        val = service_data["brightness_pct"]
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            return "invalid brightness_pct"
+        service_data["brightness_pct"] = max(0, min(100, round(val)))
+
+    if "brightness" in service_data:
+        val = service_data["brightness"]
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            return "invalid brightness"
+        service_data["brightness"] = max(0, min(255, round(val)))
+
+    if "color_temp_kelvin" in service_data:
+        val = service_data["color_temp_kelvin"]
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or val <= 0:
+            return "invalid color_temp_kelvin"
+        kelvin = round(val)
+        lo = attrs.get("min_color_temp_kelvin") or _mired_to_kelvin(attrs.get("max_mireds"))
+        hi = attrs.get("max_color_temp_kelvin") or _mired_to_kelvin(attrs.get("min_mireds"))
+        if isinstance(lo, (int, float)) and lo > 0:
+            kelvin = max(round(lo), kelvin)
+        if isinstance(hi, (int, float)) and hi > 0:
+            kelvin = min(round(hi), kelvin)
+        service_data["color_temp_kelvin"] = kelvin
+
+    if "rgb_color" in service_data:
+        rgb = service_data["rgb_color"]
+        if (
+            not isinstance(rgb, (list, tuple))
+            or len(rgb) != 3
+            or any(not isinstance(c, (int, float)) or isinstance(c, bool) for c in rgb)
+        ):
+            return "invalid rgb_color"
+        service_data["rgb_color"] = [max(0, min(255, round(c))) for c in rgb]
+
+    if "effect" in service_data:
+        eff = service_data["effect"]
+        if not isinstance(eff, str) or not eff.strip():
+            return "invalid effect"
+        eff = eff.strip()
+        allowed_effects = attrs.get("effect_list")
+        if isinstance(allowed_effects, (list, tuple)) and eff not in allowed_effects:
+            return "effect is not in effect_list"
+        service_data["effect"] = eff
+
+    if "transition" in service_data:
+        tr = service_data["transition"]
+        if not isinstance(tr, (int, float)) or isinstance(tr, bool) or tr < 0:
+            return "invalid transition"
+        service_data["transition"] = max(0.0, min(10.0, float(tr)))
+
+    return None
 
 
 def _extract_capabilities(st: State) -> list[str]:
@@ -115,6 +191,24 @@ def _extract_capabilities(st: State) -> list[str]:
             (MediaPlayerEntityFeature.PLAY_MEDIA, "play_media"),
         )
         return [name for flag, name in mapping if features & flag]
+    if domain == "light":
+        from homeassistant.components.light import LightEntityFeature  # noqa: PLC0415
+
+        raw_modes = st.attributes.get("supported_color_modes") or ()
+        modes = {str(m).strip().lower() for m in raw_modes if m is not None and str(m).strip()}
+        caps: set[str] = {"on_off"}
+        if modes & {"brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww"}:
+            caps.add("brightness")
+        rgb_modes = modes & {"hs", "xy", "rgb", "rgbw", "rgbww"}
+        if rgb_modes:
+            caps.add("color")
+        if "color_temp" in modes or ("white" in modes and not rgb_modes):
+            caps.add("color_temp")
+        if features & LightEntityFeature.EFFECT:
+            caps.add("effect")
+        if features & LightEntityFeature.TRANSITION:
+            caps.add("transition")
+        return sorted(caps)
     return []
 
 
@@ -389,6 +483,30 @@ def serialize_entity_state(
             sound_modes = _bounded_string_list(attrs.get("sound_mode_list"))
             if sound_modes:
                 cleaned["sound_mode_list"] = sound_modes
+    elif st.entity_id.startswith("light."):
+        if "color_temp_kelvin" not in cleaned:
+            kelvin = _mired_to_kelvin(attrs.get("color_temp"))
+            if kelvin is not None:
+                cleaned["color_temp_kelvin"] = kelvin
+        if "min_color_temp_kelvin" not in cleaned:
+            min_k = _mired_to_kelvin(attrs.get("max_mireds"))
+            if min_k is not None:
+                cleaned["min_color_temp_kelvin"] = min_k
+        if "max_color_temp_kelvin" not in cleaned:
+            max_k = _mired_to_kelvin(attrs.get("min_mireds"))
+            if max_k is not None:
+                cleaned["max_color_temp_kelvin"] = max_k
+        rgb = attrs.get("rgb_color")
+        if (
+            isinstance(rgb, (list, tuple))
+            and len(rgb) == 3
+            and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in rgb)
+        ):
+            cleaned["rgb_color"] = [max(0, min(255, round(c))) for c in rgb]
+        if controllable:
+            effects = _bounded_string_list(attrs.get("effect_list"), max_items=32, max_len=40)
+            if effects:
+                cleaned["effect_list"] = effects
     elif st.entity_id.startswith("calendar."):
         if calendar_events:
             cleaned["events"] = calendar_events
@@ -585,7 +703,12 @@ class WidgetEntitySync:
             await self._send_action_result(req_id, False, f"entity {entity_id} is not in controllable_entities")
             return
 
-        allowed_services = _MEDIA_PLAYER_ALLOWED_SERVICES if domain == "media_player" else None
+        if domain == "media_player":
+            allowed_services = _MEDIA_PLAYER_ALLOWED_SERVICES
+        elif domain == "light":
+            allowed_services = _LIGHT_ALLOWED_SERVICES
+        else:
+            allowed_services = None
         if allowed_services is None or service not in allowed_services:
             _LOGGER.warning(
                 "Rejected ha_action service %s.%s for %s (data=%s)",
@@ -599,6 +722,11 @@ class WidgetEntitySync:
 
         allowed_params = allowed_services[service]
         service_data = {k: v for k, v in raw_data.items() if k in allowed_params}
+        if domain == "light":
+            err = _validate_light_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
         _LOGGER.debug(
             "Dispatching ha_action %s.%s on %s (data=%s)",
             domain,

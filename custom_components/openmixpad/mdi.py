@@ -71,7 +71,7 @@ _BINARY_DEVICE_CLASS_ICONS: dict[str, tuple[str, str]] = {
     "safety": ("mdi:shield-alert", "mdi:shield-check"),
     "tamper": ("mdi:alert-octagon", "mdi:shield-check"),
     "vibration": ("mdi:vibrate", "mdi:cellphone"),
-    "light": ("mdi:brightness-7", "mdi:brightness-5"),
+    "light": ("mdi:lightbulb", "mdi:lightbulb-outline"),
 }
 
 _SENSOR_DEVICE_CLASS_ICONS: dict[str, str] = {

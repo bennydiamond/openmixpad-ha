@@ -55,6 +55,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "person",
     "device_tracker",
     "media_player",
+    "light",
     "calendar",
     "todo",
     "fan",
