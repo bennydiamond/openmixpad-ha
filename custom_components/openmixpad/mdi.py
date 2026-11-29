@@ -7,6 +7,8 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 
+from homeassistant.core import HomeAssistant
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -36,6 +38,15 @@ def _load_mdi_paths() -> dict[str, str]:
                 if isinstance(k, str) and isinstance(v, str):
                     paths[k] = v
     return paths
+
+
+async def async_load_mdi_paths(hass: HomeAssistant) -> None:
+    """Read the icon files in an executor thread, so that `resolve_mdi_svg_path` answers from memory afterwards.
+
+    The files are about 7,000 icons in many chunks: reading them inside Home Assistant's event loop blocks it (and
+    Home Assistant logs a warning). Call this before anything resolves an icon.
+    """
+    await hass.async_add_executor_job(_load_mdi_paths)
 
 
 def resolve_mdi_svg_path(icon: str | None) -> str:

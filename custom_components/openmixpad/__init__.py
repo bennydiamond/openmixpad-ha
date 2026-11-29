@@ -21,6 +21,7 @@ from .const import (
     FIRST_STATE_TIMEOUT,
 )
 from .entity import dimmer_mode
+from .mdi import async_load_mdi_paths
 from .widget_sync import WidgetEntitySync
 
 PLATFORMS = [
@@ -49,6 +50,7 @@ def auth_from(data: dict) -> dict[str, str] | None:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bool:
+    await async_load_mdi_paths(hass)  # the icon files, read off the event loop, before any icon is resolved
     # The device is associated with this Home Assistant by its installation id, which does not change when the
     # instance is renamed or moved.
     client = MixpadClient(

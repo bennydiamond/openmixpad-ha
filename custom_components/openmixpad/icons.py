@@ -22,6 +22,8 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.icon import async_get_icons
 
+from .mdi import async_load_mdi_paths
+
 
 def _pick(spec: Any, state: str) -> str:
     """The icon an `icons.json` entry gives for a state: its own, else the entry's default."""
@@ -46,6 +48,7 @@ class EntityIcons:
 
     async def async_prepare(self, entity_ids: Iterable[str]) -> None:
         """Load the icon files the given entities need, so that `icon_for` can answer without waiting."""
+        await async_load_mdi_paths(self._hass)
         registry = er.async_get(self._hass)
         domains: set[str] = set()
         platforms: set[str] = set()

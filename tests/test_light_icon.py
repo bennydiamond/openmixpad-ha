@@ -107,3 +107,21 @@ async def test_light_icon_pushed_on_ha_request_icon(
     assert len(pushed) == 1
     assert pushed[0]["settings"]["icon"] == "mdi:sail-boat"
     assert pushed[0]["settings"]["icon_svg"] == SAIL_BOAT_SVG
+
+
+async def test_icon_files_are_read_off_the_event_loop(hass: HomeAssistant, fake_hass_frontend, monkeypatch) -> None:
+    import threading
+
+    reader: list[threading.Thread] = []
+    real = mdi._load_mdi_paths
+
+    def spy():
+        reader.append(threading.current_thread())
+        return real()
+
+    spy.cache_clear = real.cache_clear  # type: ignore[attr-defined]
+    monkeypatch.setattr(mdi, "_load_mdi_paths", spy)
+    await mdi.async_load_mdi_paths(hass)
+    assert reader
+    assert reader[0] is not threading.main_thread()
+    assert resolve_mdi_svg_path("mdi:sail-boat") == SAIL_BOAT_SVG
