@@ -47,15 +47,15 @@ def test_extract_ui_entity_ids_from_pages_and_main_page() -> None:
     assert extract_ui_entity_ids(cfg) == ["binary_sensor.garage_door", "sensor.living_temp"]
 
 
-def test_default_icon_for_entity_by_device_class_and_state() -> None:
-    assert default_icon_for_entity("binary_sensor.garage", "garage_door", "on") == "mdi:garage-open"
-    assert default_icon_for_entity("binary_sensor.garage", "garage_door", "off") == "mdi:garage"
-    assert default_icon_for_entity("binary_sensor.lux", "light", "on") == "mdi:brightness-7"
-    assert default_icon_for_entity("binary_sensor.lux", "light", "off") == "mdi:brightness-5"
-    assert default_icon_for_entity("light.kitchen", None, "on") == "mdi:lightbulb"
-    assert default_icon_for_entity("light.kitchen", None, "off") == "mdi:lightbulb-outline"
-    assert default_icon_for_entity("sensor.co2", "carbon_dioxide", "420") == "mdi:molecule-co2"
-    assert default_icon_for_entity("sensor.rain", "precipitation", "2.5") == "mdi:weather-rainy"
+def test_fallback_icons_cover_only_the_domains_home_assistant_gives_no_icon_file_entry() -> None:
+    assert default_icon_for_entity("input_select.mode", None, "a") == "mdi:format-list-bulleted"
+    assert default_icon_for_entity("input_number.level", None, "1") == "mdi:ray-vertex"
+    assert default_icon_for_entity("input_text.note", None, "x") == "mdi:form-textbox"
+    assert default_icon_for_entity("zone.home", None, "1") == "mdi:home"
+    assert default_icon_for_entity("zone.work", None, "0") == "mdi:map-marker-radius"
+    assert default_icon_for_entity("sun.sun", None, "above_horizon") == "mdi:white-balance-sunny"
+    assert default_icon_for_entity("sun.sun", None, "below_horizon") == "mdi:weather-night"
+    assert default_icon_for_entity("nothing_known.x", None, "on") == "mdi:bookmark"
 
 
 def test_serialize_weather_entity_with_forecast_and_optional_attrs() -> None:
@@ -335,11 +335,7 @@ def test_fan_attributes_are_forwarded_without_the_lists() -> None:
 
 
 def test_fan_gets_the_fan_icon_unless_it_has_its_own() -> None:
-    assert serialize_entity_state(State("fan.a", "on", {}))["icon"] == "mdi:fan"
-    assert serialize_entity_state(State("fan.a", "off", {}))["icon"] == "mdi:fan-off"
-    assert serialize_entity_state(State("fan.a", "unavailable", {}))["icon"] == "mdi:fan-off"
     assert serialize_entity_state(State("fan.a", "on", {"icon": "mdi:ceiling-fan"}))["icon"] == "mdi:ceiling-fan"
-    assert default_icon_for_entity("fan.a", None, "on") == "mdi:fan"
 
 
 def test_humidifier_attributes_and_icon() -> None:
@@ -358,12 +354,10 @@ def test_humidifier_attributes_and_icon() -> None:
         },
     )
     payload = serialize_entity_state(st)
-    assert payload["icon"] == "mdi:air-humidifier"
     attrs = payload["attributes"]
     assert attrs["action"] == "humidifying"
     assert (attrs["current_humidity"], attrs["humidity"], attrs["mode"]) == (45, 65, "eco")
     assert "available_modes" not in attrs
-    assert serialize_entity_state(State("humidifier.b", "off", {}))["icon"] == "mdi:air-humidifier-off"
     assert serialize_entity_state(State("humidifier.b", "on", {"icon": "mdi:water"}))["icon"] == "mdi:water"
 
 
@@ -384,15 +378,11 @@ def test_water_heater_attributes_unit_and_icon() -> None:
         },
     )
     payload = serialize_entity_state(st)
-    assert payload["icon"] == "mdi:water-boiler"
     assert payload["unit"] == "°C"
     attrs = payload["attributes"]
     assert (attrs["operation_mode"], attrs["temperature"], attrs["current_temperature"]) == ("eco", 55, 48.5)
     assert attrs["away_mode"] == "on"
     assert "operation_list" not in attrs
-    assert serialize_entity_state(State("water_heater.t", "off", {}))["icon"] == "mdi:water-boiler-off"
-    assert serialize_entity_state(State("water_heater.t", "unavailable", {}))["icon"] == "mdi:water-boiler-off"
-    assert serialize_entity_state(State("water_heater.t", "gas", {}))["icon"] == "mdi:water-boiler"
 
 
 def test_valve_attributes_and_icon() -> None:
@@ -408,14 +398,8 @@ def test_valve_attributes_and_icon() -> None:
         },
     )
     payload = serialize_entity_state(st)
-    assert payload["icon"] == "mdi:valve-open"
     attrs = payload["attributes"]
     assert (attrs["current_position"], attrs["is_closed"]) == (70, False)
-    assert serialize_entity_state(State("valve.v", "closed", {}))["icon"] == "mdi:valve-closed"
-    assert serialize_entity_state(State("valve.v", "opening", {}))["icon"] == "mdi:valve"
-    assert serialize_entity_state(State("valve.v", "closing", {}))["icon"] == "mdi:valve"
-    gas = State("valve.gas", "closed", {"device_class": "gas"})
-    assert serialize_entity_state(gas)["icon"] == "mdi:meter-gas"
     assert serialize_entity_state(State("valve.v", "open", {"icon": "mdi:water"}))["icon"] == "mdi:water"
 
 
@@ -433,7 +417,6 @@ def test_air_quality_attributes_unit_and_icon() -> None:
         },
     )
     payload = serialize_entity_state(st)
-    assert payload["icon"] == "mdi:air-filter"
     assert payload["unit"] == "µg/m³"
     attrs = payload["attributes"]
     assert (attrs["particulate_matter_2_5"], attrs["particulate_matter_10"], attrs["nitrogen_oxide"]) == (14, 23, 100)
@@ -456,30 +439,24 @@ def test_update_attributes_and_icon() -> None:
         },
     )
     payload = serialize_entity_state(st)
-    assert payload["icon"] == "mdi:package-up"
     attrs = payload["attributes"]
     assert (attrs["installed_version"], attrs["latest_version"]) == ("1.93.3", "1.94.2")
     assert (attrs["title"], attrs["in_progress"]) == ("Philips Lamps Firmware", False)
-    assert serialize_entity_state(State("update.b", "off", {}))["icon"] == "mdi:package"
     assert serialize_entity_state(State("update.b", "on", {"icon": "mdi:chip"}))["icon"] == "mdi:chip"
 
 
 def test_siren_icon_and_state() -> None:
     tones = {"friendly_name": "Siren", "available_tones": ["fire", "alarm"]}
     on = serialize_entity_state(State("siren.s", "on", tones))
-    assert on["icon"] == "mdi:bullhorn"
     assert on["state"] == "on"
     assert "available_tones" not in on["attributes"]  # a list: not forwarded
-    assert serialize_entity_state(State("siren.s", "off", {}))["icon"] == "mdi:bullhorn"
 
 
 def test_remote_icon_and_activity() -> None:
     hub = State("remote.hub", "on", {"current_activity": "Watch TV", "activity_list": ["Watch TV", "PowerOff"]})
     payload = serialize_entity_state(hub)
-    assert payload["icon"] == "mdi:remote"
     assert payload["attributes"]["current_activity"] == "Watch TV"
     assert "activity_list" not in payload["attributes"]  # a list: not forwarded
-    assert serialize_entity_state(State("remote.hub", "off", {}))["icon"] == "mdi:remote-off"
 
 
 def test_camera_and_image_forward_the_picture_address_only() -> None:
@@ -494,13 +471,10 @@ def test_camera_and_image_forward_the_picture_address_only() -> None:
         },
     )
     payload = serialize_entity_state(cam)
-    assert payload["icon"] == "mdi:video"
     assert payload["attributes"]["entity_picture"] == "/api/camera_proxy/camera.door?token=abc"
     assert "access_token" not in payload["attributes"]  # the address already carries it
-    assert serialize_entity_state(State("camera.door", "off", {}))["icon"] == "mdi:video-off"
     img = State("image.map", "2026-11-22T10:00:00+00:00", {"entity_picture": "/api/image_proxy/image.map?token=x"})
     payload = serialize_entity_state(img)
-    assert payload["icon"] == "mdi:image"
     assert payload["attributes"]["entity_picture"] == "/api/image_proxy/image.map?token=x"
     assert payload["state"] == "2026-11-22T10:00:00+00:00"
 
@@ -517,7 +491,6 @@ def test_geo_location_keeps_its_distance_and_never_its_coordinates() -> None:
     payload = serialize_entity_state(quake)
     assert payload["state"] == "14.3"
     assert payload["unit"] == "km"
-    assert payload["icon"] == "mdi:map-marker"
     assert payload["attributes"]["source"] == "demo"
     assert payload["attributes"]["magnitude"] == 4.5
     assert "latitude" not in payload["attributes"]
@@ -527,28 +500,6 @@ def test_geo_location_keeps_its_distance_and_never_its_coordinates() -> None:
 
 
 def test_value_like_domains_get_their_default_icons_and_keep_their_scalar_attributes() -> None:
-    expected = {
-        "number.volume": "mdi:ray-vertex",
-        "input_number.x": "mdi:ray-vertex",
-        "select.speed": "mdi:format-list-bulleted",
-        "input_select.x": "mdi:format-list-bulleted",
-        "text.note": "mdi:form-textbox",
-        "input_text.x": "mdi:form-textbox",
-        "date.d": "mdi:calendar",
-        "time.t": "mdi:clock-outline",
-        "datetime.dt": "mdi:calendar-clock",
-        "input_datetime.x": "mdi:calendar-clock",
-        "button.push": "mdi:gesture-tap-button",
-        "input_button.x": "mdi:gesture-tap-button",
-        "scene.evening": "mdi:palette",
-        "event.doorbell": "mdi:gesture-double-tap",
-    }
-    for entity_id, icon in expected.items():
-        assert serialize_entity_state(State(entity_id, "x", {}))["icon"] == icon, entity_id
-    assert serialize_entity_state(State("input_boolean.x", "on", {}))["icon"] == "mdi:toggle-switch"
-    assert serialize_entity_state(State("input_boolean.x", "off", {}))["icon"] == "mdi:toggle-switch-off"
-    assert serialize_entity_state(State("switch.x", "on", {}))["icon"] == "mdi:toggle-switch"
-    assert serialize_entity_state(State("switch.x", "off", {}))["icon"] == "mdi:toggle-switch-off"
     # An icon the entity sets itself wins.
     assert serialize_entity_state(State("number.v", "1", {"icon": "mdi:volume-high"}))["icon"] == "mdi:volume-high"
 

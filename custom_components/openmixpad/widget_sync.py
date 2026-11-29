@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import MixpadClient, MixpadError
 from .const import SUPPORTED_CONTROLLABLE_DOMAINS
+from .icons import EntityIcons
 from .mdi import default_icon_for_entity, resolve_mdi_svg_path
 from .state_words import StateWords, locale_payload
 
@@ -526,11 +527,14 @@ def serialize_entity_state(
     language: str = "",
     readonly_allowed: bool = True,
     controllable: bool = False,
+    icons: EntityIcons | None = None,
 ) -> dict[str, Any]:
     """Serialize a Home Assistant State object for MixPad widget consumption."""
     attrs = st.attributes
     device_class = str(attrs.get("device_class") or "")
     icon = str(attrs.get("icon") or "").strip()
+    if not icon and icons is not None:
+        icon = icons.icon_for(st)  # Home Assistant's own icon for this state (it changes with the state)
     if not icon:
         icon = default_icon_for_entity(st.entity_id, device_class, st.state)
     icon_svg = resolve_mdi_svg_path(icon)
@@ -695,6 +699,7 @@ class WidgetEntitySync:
         self._todo_items: dict[str, list[dict[str, Any]]] = {}
         self._was_connected = False
         self._words = StateWords(hass)
+        self._icons = EntityIcons(hass)
         self._unsub_config: Any = None
         self._language_pushed = ""
 
@@ -927,6 +932,7 @@ class WidgetEntitySync:
             self._language(),
             readonly_allowed=eid in self._allowed_ids,
             controllable=eid in self._controllable_ids,
+            icons=self._icons,
         )
 
     @callback
@@ -1113,6 +1119,7 @@ class WidgetEntitySync:
             return
         await self.async_push_locale()
         await self._words.async_prepare(self._language(), self._catalog_ids)
+        await self._icons.async_prepare(self._catalog_ids)
         await self._async_refresh_weather_forecasts(self._catalog_ids)
         await self._async_refresh_calendar_events(self._catalog_ids)
         await self._async_refresh_todo_items(self._catalog_ids)
@@ -1126,6 +1133,7 @@ class WidgetEntitySync:
 
     async def _async_push_tracked_states(self, entity_ids: tuple[str, ...]) -> None:
         await self._words.async_prepare(self._language(), entity_ids)
+        await self._icons.async_prepare(entity_ids)
         await self._async_refresh_weather_forecasts(entity_ids)
         await self._async_refresh_calendar_events(entity_ids)
         await self._async_refresh_todo_items(entity_ids)
