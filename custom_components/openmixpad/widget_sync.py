@@ -44,6 +44,19 @@ _VALVE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "set_valve_position": frozenset({"position"}),
 }
 
+_TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "toggle": frozenset(),
+}
+
+_AUTOMATION_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "toggle": frozenset(),
+    "trigger": frozenset({"skip_condition"}),
+}
+
 _LIGHT_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset({"brightness_pct", "brightness", "color_temp_kelvin", "rgb_color", "effect", "transition"}),
     "turn_off": frozenset({"transition"}),
@@ -190,6 +203,13 @@ def _validate_valve_service_data(service_data: dict[str, Any]) -> str | None:
     return None
 
 
+def _validate_automation_service_data(service_data: dict[str, Any]) -> str | None:
+    """Validate automation service arguments in-place; returns error message on invalid input."""
+    if "skip_condition" in service_data and not isinstance(service_data["skip_condition"], bool):
+        return "skip_condition must be a boolean"
+    return None
+
+
 def _validate_cover_service_data(service_data: dict[str, Any]) -> str | None:
     """Validate and clamp cover service arguments in-place; returns error message on invalid input."""
     for key in ("position", "tilt_position"):
@@ -274,6 +294,10 @@ def _extract_capabilities(st: State) -> list[str]:
             (CoverEntityFeature.SET_TILT_POSITION, "set_tilt_position"),
         )
         return [name for flag, name in mapping if features & flag]
+    if domain in ("switch", "input_boolean"):
+        return ["turn_on", "turn_off", "toggle"]
+    if domain == "automation":
+        return ["turn_on", "turn_off", "toggle", "trigger"]
     return []
 
 
@@ -776,6 +800,10 @@ class WidgetEntitySync:
             allowed_services = _VALVE_ALLOWED_SERVICES
         elif domain == "cover":
             allowed_services = _COVER_ALLOWED_SERVICES
+        elif domain in ("switch", "input_boolean"):
+            allowed_services = _TOGGLE_ALLOWED_SERVICES
+        elif domain == "automation":
+            allowed_services = _AUTOMATION_ALLOWED_SERVICES
         else:
             allowed_services = None
         if allowed_services is None or service not in allowed_services:
@@ -803,6 +831,11 @@ class WidgetEntitySync:
                 return
         elif domain == "cover":
             err = _validate_cover_service_data(service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "automation":
+            err = _validate_automation_service_data(service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return

@@ -734,3 +734,28 @@ def test_cover_capabilities_and_position_validation() -> None:
     assert _validate_cover_service_data(data) is None
     assert data == {"position": 100, "tilt_position": 0}
     assert _validate_cover_service_data({"tilt_position": False}) == "invalid tilt_position"
+
+
+def test_switch_input_boolean_and_automation_capabilities_and_validation() -> None:
+    from custom_components.openmixpad.widget_sync import (
+        _AUTOMATION_ALLOWED_SERVICES,
+        _TOGGLE_ALLOWED_SERVICES,
+        _validate_automation_service_data,
+    )
+
+    sw = serialize_entity_state(State("switch.ac", "on", {}), readonly_allowed=False, controllable=True)
+    ib = serialize_entity_state(State("input_boolean.guest_mode", "off", {}), readonly_allowed=False, controllable=True)
+    auto = serialize_entity_state(
+        State("automation.night_lights", "on", {"last_triggered": "2026-11-29T10:00:00+00:00"}),
+        readonly_allowed=False,
+        controllable=True,
+    )
+    assert sw["capabilities"] == ["turn_on", "turn_off", "toggle"]
+    assert ib["capabilities"] == ["turn_on", "turn_off", "toggle"]
+    assert auto["capabilities"] == ["turn_on", "turn_off", "toggle", "trigger"]
+    assert "last_triggered" in auto["attributes"]
+    assert set(_TOGGLE_ALLOWED_SERVICES) == {"turn_on", "turn_off", "toggle"}
+    assert set(_AUTOMATION_ALLOWED_SERVICES) == {"turn_on", "turn_off", "toggle", "trigger"}
+    assert _AUTOMATION_ALLOWED_SERVICES["trigger"] == frozenset({"skip_condition"})
+    assert _validate_automation_service_data({"skip_condition": False}) is None
+    assert _validate_automation_service_data({"skip_condition": "yes"}) == "skip_condition must be a boolean"

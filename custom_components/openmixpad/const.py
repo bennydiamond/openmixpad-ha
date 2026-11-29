@@ -73,6 +73,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "button",
     "scene",
     "switch",
+    "automation",
     "event",
     "input_boolean",
     "input_number",
