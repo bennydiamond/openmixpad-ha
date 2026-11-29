@@ -24,6 +24,26 @@ _SENSITIVE_ACTION_KEYS = frozenset({"code", "pin", "password", "token"})
 _MAX_PICKER_ITEMS = 30
 _MAX_PICKER_ITEM_LEN = 60
 
+_COVER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "open_cover": frozenset(),
+    "close_cover": frozenset(),
+    "stop_cover": frozenset(),
+    "toggle": frozenset(),
+    "set_cover_position": frozenset({"position"}),
+    "open_cover_tilt": frozenset(),
+    "close_cover_tilt": frozenset(),
+    "stop_cover_tilt": frozenset(),
+    "set_cover_tilt_position": frozenset({"tilt_position"}),
+}
+
+_VALVE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "open_valve": frozenset(),
+    "close_valve": frozenset(),
+    "stop_valve": frozenset(),
+    "toggle": frozenset(),
+    "set_valve_position": frozenset({"position"}),
+}
+
 _LIGHT_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset({"brightness_pct", "brightness", "color_temp_kelvin", "rgb_color", "effect", "transition"}),
     "turn_off": frozenset({"transition"}),
@@ -160,6 +180,27 @@ def _validate_light_service_data(hass: HomeAssistant, entity_id: str, service_da
     return None
 
 
+def _validate_valve_service_data(service_data: dict[str, Any]) -> str | None:
+    """Validate and clamp valve service arguments in-place; returns error message on invalid input."""
+    if "position" in service_data:
+        val = service_data["position"]
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            return "invalid position"
+        service_data["position"] = max(0, min(100, round(val)))
+    return None
+
+
+def _validate_cover_service_data(service_data: dict[str, Any]) -> str | None:
+    """Validate and clamp cover service arguments in-place; returns error message on invalid input."""
+    for key in ("position", "tilt_position"):
+        if key in service_data:
+            val = service_data[key]
+            if not isinstance(val, (int, float)) or isinstance(val, bool):
+                return f"invalid {key}"
+            service_data[key] = max(0, min(100, round(val)))
+    return None
+
+
 def _extract_capabilities(st: State) -> list[str]:
     """Translate Home Assistant's supported_features bitmask into named capabilities."""
     domain = st.entity_id.split(".", 1)[0] if "." in st.entity_id else ""
@@ -209,6 +250,30 @@ def _extract_capabilities(st: State) -> list[str]:
         if features & LightEntityFeature.TRANSITION:
             caps.add("transition")
         return sorted(caps)
+    if domain == "valve":
+        from homeassistant.components.valve import ValveEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            (ValveEntityFeature.OPEN, "open"),
+            (ValveEntityFeature.CLOSE, "close"),
+            (ValveEntityFeature.STOP, "stop"),
+            (ValveEntityFeature.SET_POSITION, "set_position"),
+        )
+        return [name for flag, name in mapping if features & flag]
+    if domain == "cover":
+        from homeassistant.components.cover import CoverEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            (CoverEntityFeature.OPEN, "open"),
+            (CoverEntityFeature.CLOSE, "close"),
+            (CoverEntityFeature.STOP, "stop"),
+            (CoverEntityFeature.SET_POSITION, "set_position"),
+            (CoverEntityFeature.OPEN_TILT, "open_tilt"),
+            (CoverEntityFeature.CLOSE_TILT, "close_tilt"),
+            (CoverEntityFeature.STOP_TILT, "stop_tilt"),
+            (CoverEntityFeature.SET_TILT_POSITION, "set_tilt_position"),
+        )
+        return [name for flag, name in mapping if features & flag]
     return []
 
 
@@ -707,6 +772,10 @@ class WidgetEntitySync:
             allowed_services = _MEDIA_PLAYER_ALLOWED_SERVICES
         elif domain == "light":
             allowed_services = _LIGHT_ALLOWED_SERVICES
+        elif domain == "valve":
+            allowed_services = _VALVE_ALLOWED_SERVICES
+        elif domain == "cover":
+            allowed_services = _COVER_ALLOWED_SERVICES
         else:
             allowed_services = None
         if allowed_services is None or service not in allowed_services:
@@ -724,6 +793,16 @@ class WidgetEntitySync:
         service_data = {k: v for k, v in raw_data.items() if k in allowed_params}
         if domain == "light":
             err = _validate_light_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "valve":
+            err = _validate_valve_service_data(service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "cover":
+            err = _validate_cover_service_data(service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return

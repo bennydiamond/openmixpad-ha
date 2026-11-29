@@ -665,3 +665,72 @@ def test_light_service_data_validation(hass) -> None:
     }
     assert _validate_light_service_data(hass, "light.desk", {"effect": "Unknown"}) == "effect is not in effect_list"
     assert _validate_light_service_data(hass, "light.desk", {"rgb_color": [1, 2]}) == "invalid rgb_color"
+
+
+def test_valve_capabilities_and_position_validation() -> None:
+    from homeassistant.components.valve import ValveEntityFeature
+
+    from custom_components.openmixpad.widget_sync import _validate_valve_service_data
+
+    on_off_st = State(
+        "valve.shutoff",
+        "closed",
+        {"supported_features": int(ValveEntityFeature.OPEN | ValveEntityFeature.CLOSE)},
+    )
+    ctrl_on_off = serialize_entity_state(on_off_st, readonly_allowed=False, controllable=True)
+    assert ctrl_on_off["capabilities"] == ["open", "close"]
+
+    pos_st = State(
+        "valve.irrigation",
+        "open",
+        {
+            "supported_features": int(
+                ValveEntityFeature.OPEN
+                | ValveEntityFeature.CLOSE
+                | ValveEntityFeature.STOP
+                | ValveEntityFeature.SET_POSITION
+            ),
+            "current_position": 65,
+        },
+    )
+    ro = serialize_entity_state(pos_st, readonly_allowed=True, controllable=False)
+    assert "capabilities" not in ro
+    ctrl_pos = serialize_entity_state(pos_st, readonly_allowed=False, controllable=True)
+    assert ctrl_pos["capabilities"] == ["open", "close", "stop", "set_position"]
+    assert ctrl_pos["attributes"]["current_position"] == 65
+
+    data = {"position": 135}
+    assert _validate_valve_service_data(data) is None
+    assert data == {"position": 100}
+    data_low = {"position": -10}
+    assert _validate_valve_service_data(data_low) is None
+    assert data_low == {"position": 0}
+    assert _validate_valve_service_data({"position": True}) == "invalid position"
+
+
+def test_cover_capabilities_and_position_validation() -> None:
+    from homeassistant.components.cover import CoverEntityFeature
+
+    from custom_components.openmixpad.widget_sync import _validate_cover_service_data
+
+    st = State(
+        "cover.blinds",
+        "open",
+        {
+            "supported_features": int(
+                CoverEntityFeature.OPEN
+                | CoverEntityFeature.CLOSE
+                | CoverEntityFeature.STOP
+                | CoverEntityFeature.SET_POSITION
+                | CoverEntityFeature.SET_TILT_POSITION
+            ),
+            "current_position": 80,
+            "current_tilt_position": 45,
+        },
+    )
+    ctrl = serialize_entity_state(st, readonly_allowed=False, controllable=True)
+    assert ctrl["capabilities"] == ["open", "close", "stop", "set_position", "set_tilt_position"]
+    data = {"position": 120, "tilt_position": -5}
+    assert _validate_cover_service_data(data) is None
+    assert data == {"position": 100, "tilt_position": 0}
+    assert _validate_cover_service_data({"tilt_position": False}) == "invalid tilt_position"
