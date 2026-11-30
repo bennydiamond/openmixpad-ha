@@ -51,6 +51,12 @@ _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "toggle": frozenset(),
 }
 
+# One-shot domains take no data at all. A script is started with `script.turn_on`, which returns at once (the
+# per-script service waits for the script to finish) and is never given `variables`: a wall panel has no way to ask.
+_BUTTON_ALLOWED_SERVICES: dict[str, frozenset[str]] = {"press": frozenset()}
+_SCENE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {"turn_on": frozenset()}
+_SCRIPT_ALLOWED_SERVICES: dict[str, frozenset[str]] = {"turn_on": frozenset(), "turn_off": frozenset()}
+
 _AUTOMATION_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset(),
     "turn_off": frozenset(),
@@ -299,6 +305,12 @@ def _extract_capabilities(st: State) -> list[str]:
         return ["turn_on", "turn_off", "toggle"]
     if domain == "automation":
         return ["turn_on", "turn_off", "toggle", "trigger"]
+    if domain in ("button", "input_button"):
+        return ["press"]
+    if domain == "scene":
+        return ["activate"]
+    if domain == "script":
+        return ["activate", "stop"]
     return []
 
 
@@ -333,6 +345,9 @@ def _clean_attributes(attrs: dict[str, Any]) -> dict[str, Any]:
             continue
         if isinstance(v, (str, int, float, bool)):
             out[k] = v
+        elif k == "last_triggered" and isinstance(v, datetime):
+            # An automation or a script keeps the moment as a datetime in its state; the device reads it as text.
+            out[k] = v.isoformat()
     return out
 
 
@@ -809,6 +824,12 @@ class WidgetEntitySync:
             allowed_services = _TOGGLE_ALLOWED_SERVICES
         elif domain == "automation":
             allowed_services = _AUTOMATION_ALLOWED_SERVICES
+        elif domain in ("button", "input_button"):
+            allowed_services = _BUTTON_ALLOWED_SERVICES
+        elif domain == "scene":
+            allowed_services = _SCENE_ALLOWED_SERVICES
+        elif domain == "script":
+            allowed_services = _SCRIPT_ALLOWED_SERVICES
         else:
             allowed_services = None
         if allowed_services is None or service not in allowed_services:

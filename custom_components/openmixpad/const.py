@@ -72,6 +72,7 @@ SUPPORTED_EXPOSED_DOMAINS = (
     "datetime",
     "button",
     "scene",
+    "script",
     "switch",
     "automation",
     "event",

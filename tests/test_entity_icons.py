@@ -76,6 +76,10 @@ async def test_domains_get_the_icon_home_assistant_gives_them_in_each_state(hass
         ("input_boolean.a", "off", {}, "mdi:close-circle-outline"),
         ("camera.a", "off", {}, "mdi:video-off"),
         ("update.a", "on", {}, "mdi:package-up"),
+        ("script.a", "off", {}, "mdi:script-text"),
+        ("script.a", "on", {}, "mdi:script-text-play"),
+        ("scene.a", "unknown", {}, "mdi:palette"),
+        ("button.a", "unknown", {"device_class": "restart"}, "mdi:restart"),
     ]
     icons = await _icons(hass, *{eid for eid, *_ in cases})
     for entity_id, state, attrs, icon in cases:
