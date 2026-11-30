@@ -45,6 +45,28 @@ _VALVE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "set_valve_position": frozenset({"position"}),
 }
 
+_FAN_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "toggle": frozenset(),
+    "set_percentage": frozenset({"percentage"}),
+    "oscillate": frozenset({"oscillating"}),
+    "set_direction": frozenset({"direction"}),
+    "set_preset_mode": frozenset({"preset_mode"}),
+}
+
+# The icons Home Assistant's own fan dialog draws on its buttons, sent with a controllable fan so the device's popup
+# matches it: one per speed of a three-speed fan, off, the oscillation arrow, and the direction arrows.
+_FAN_CONTROL_ICONS: dict[str, str] = {
+    "speed_1": "mdi:fan-speed-1",
+    "speed_2": "mdi:fan-speed-2",
+    "speed_3": "mdi:fan-speed-3",
+    "off": "mdi:fan-off",
+    "oscillate": "mdi:arrow-oscillating",
+    "forward": "mdi:rotate-right",
+    "reverse": "mdi:rotate-left",
+}
+
 _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset(),
     "turn_off": frozenset(),
@@ -210,6 +232,28 @@ def _validate_valve_service_data(service_data: dict[str, Any]) -> str | None:
     return None
 
 
+def _validate_fan_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate fan service arguments in-place; returns error message on invalid input."""
+    if "percentage" in service_data:
+        val = service_data["percentage"]
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            return "invalid percentage"
+        service_data["percentage"] = max(0, min(100, round(val)))
+    if "oscillating" in service_data and not isinstance(service_data["oscillating"], bool):
+        return "oscillating must be a boolean"
+    if "direction" in service_data and service_data["direction"] not in ("forward", "reverse"):
+        return "invalid direction"
+    if "preset_mode" in service_data:
+        mode = service_data["preset_mode"]
+        if not isinstance(mode, str) or not mode.strip():
+            return "invalid preset_mode"
+        st = hass.states.get(entity_id)
+        allowed = st.attributes.get("preset_modes") if st is not None else None
+        if not isinstance(allowed, (list, tuple)) or mode not in allowed:
+            return "preset_mode is not in preset_modes"
+    return None
+
+
 def _validate_automation_service_data(service_data: dict[str, Any]) -> str | None:
     """Validate automation service arguments in-place; returns error message on invalid input."""
     if "skip_condition" in service_data and not isinstance(service_data["skip_condition"], bool):
@@ -301,6 +345,18 @@ def _extract_capabilities(st: State) -> list[str]:
             (CoverEntityFeature.SET_TILT_POSITION, "set_tilt_position"),
         )
         return [name for flag, name in mapping if features & flag]
+    if domain == "fan":
+        from homeassistant.components.fan import FanEntityFeature  # noqa: PLC0415
+
+        # Every fan can be switched; the rest follows what the fan says it supports.
+        caps = ["turn_on", "turn_off", "toggle"]
+        mapping = (
+            (FanEntityFeature.SET_SPEED, "set_speed"),
+            (FanEntityFeature.OSCILLATE, "oscillate"),
+            (FanEntityFeature.DIRECTION, "direction"),
+            (FanEntityFeature.PRESET_MODE, "preset_mode"),
+        )
+        return caps + [name for flag, name in mapping if features & flag]
     if domain in ("switch", "input_boolean"):
         return ["turn_on", "turn_off", "toggle"]
     if domain == "automation":
@@ -615,6 +671,13 @@ def serialize_entity_state(
             effects = _bounded_string_list(attrs.get("effect_list"), max_items=32, max_len=40)
             if effects:
                 cleaned["effect_list"] = effects
+    elif st.entity_id.startswith("fan."):
+        if controllable:
+            presets = _bounded_string_list(attrs.get("preset_modes"), max_items=16, max_len=32)
+            if presets:
+                cleaned["preset_modes"] = presets
+            icons = {key: resolve_mdi_svg_path(name) for key, name in _FAN_CONTROL_ICONS.items()}
+            cleaned["control_icons"] = {key: path for key, path in icons.items() if path}
     elif st.entity_id.startswith("calendar."):
         if calendar_events:
             cleaned["events"] = calendar_events
@@ -820,6 +883,8 @@ class WidgetEntitySync:
             allowed_services = _VALVE_ALLOWED_SERVICES
         elif domain == "cover":
             allowed_services = _COVER_ALLOWED_SERVICES
+        elif domain == "fan":
+            allowed_services = _FAN_ALLOWED_SERVICES
         elif domain in ("switch", "input_boolean"):
             allowed_services = _TOGGLE_ALLOWED_SERVICES
         elif domain == "automation":
@@ -857,6 +922,11 @@ class WidgetEntitySync:
                 return
         elif domain == "cover":
             err = _validate_cover_service_data(service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "fan":
+            err = _validate_fan_service_data(self._hass, entity_id, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
