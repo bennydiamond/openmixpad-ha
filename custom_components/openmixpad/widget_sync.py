@@ -67,6 +67,38 @@ _FAN_CONTROL_ICONS: dict[str, str] = {
     "reverse": "mdi:rotate-left",
 }
 
+_CLIMATE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "set_temperature": frozenset({"temperature", "target_temp_low", "target_temp_high"}),
+    "set_hvac_mode": frozenset({"hvac_mode"}),
+    "set_humidity": frozenset({"humidity"}),
+    "set_fan_mode": frozenset({"fan_mode"}),
+    "set_preset_mode": frozenset({"preset_mode"}),
+    "set_swing_mode": frozenset({"swing_mode"}),
+    "set_swing_horizontal_mode": frozenset({"swing_horizontal_mode"}),
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+}
+
+# The attribute that lists the choices of each mode service, and the argument that carries the choice.
+_CLIMATE_MODE_ARGS: dict[str, tuple[str, str]] = {
+    "hvac_mode": ("hvac_modes", "hvac_mode"),
+    "fan_mode": ("fan_modes", "fan_mode"),
+    "preset_mode": ("preset_modes", "preset_mode"),
+    "swing_mode": ("swing_modes", "swing_mode"),
+    "swing_horizontal_mode": ("swing_horizontal_modes", "swing_horizontal_mode"),
+}
+
+# The icons Home Assistant's own thermostat dialog draws on its mode buttons, sent with a controllable climate entity.
+_CLIMATE_CONTROL_ICONS: dict[str, str] = {
+    "hvac_off": "mdi:power",
+    "hvac_heat": "mdi:fire",
+    "hvac_cool": "mdi:snowflake",
+    "hvac_heat_cool": "mdi:sun-snowflake-variant",
+    "hvac_auto": "mdi:thermostat-auto",
+    "hvac_dry": "mdi:water-percent",
+    "hvac_fan_only": "mdi:fan",
+}
+
 _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset(),
     "turn_off": frozenset(),
@@ -254,6 +286,57 @@ def _validate_fan_service_data(hass: HomeAssistant, entity_id: str, service_data
     return None
 
 
+def _validate_climate_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate climate service arguments in-place against the entity's own limits and lists."""
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+
+    def number(key: str) -> float | None:
+        raw = service_data.get(key)
+        if raw is None:
+            return None
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool):
+            raise ValueError(f"invalid {key}")
+        return float(raw)
+
+    try:
+        lo_limit = attrs.get("min_temp")
+        hi_limit = attrs.get("max_temp")
+        for key in ("temperature", "target_temp_low", "target_temp_high"):
+            value = number(key)
+            if value is None:
+                continue
+            if isinstance(lo_limit, (int, float)):
+                value = max(float(lo_limit), value)
+            if isinstance(hi_limit, (int, float)):
+                value = min(float(hi_limit), value)
+            service_data[key] = round(value, 2)
+        if "target_temp_low" in service_data and "target_temp_high" in service_data:
+            if service_data["target_temp_low"] > service_data["target_temp_high"]:
+                return "target_temp_low is above target_temp_high"
+        if "humidity" in service_data:
+            value = number("humidity")
+            lo = attrs.get("min_humidity")
+            hi = attrs.get("max_humidity")
+            if value is not None:
+                if isinstance(lo, (int, float)):
+                    value = max(float(lo), value)
+                if isinstance(hi, (int, float)):
+                    value = min(float(hi), value)
+            service_data["humidity"] = round(value or 0)
+    except ValueError as err:
+        return str(err)
+
+    for key, (list_attr, _arg) in _CLIMATE_MODE_ARGS.items():
+        if key not in service_data:
+            continue
+        choice = service_data[key]
+        allowed = attrs.get(list_attr)
+        if not isinstance(choice, str) or not isinstance(allowed, (list, tuple)) or choice not in allowed:
+            return f"{key} is not in {list_attr}"
+    return None
+
+
 def _validate_automation_service_data(service_data: dict[str, Any]) -> str | None:
     """Validate automation service arguments in-place; returns error message on invalid input."""
     if "skip_condition" in service_data and not isinstance(service_data["skip_condition"], bool):
@@ -345,6 +428,25 @@ def _extract_capabilities(st: State) -> list[str]:
             (CoverEntityFeature.SET_TILT_POSITION, "set_tilt_position"),
         )
         return [name for flag, name in mapping if features & flag]
+    if domain == "climate":
+        from homeassistant.components.climate import ClimateEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            (ClimateEntityFeature.TARGET_TEMPERATURE, "target_temperature"),
+            (ClimateEntityFeature.TARGET_TEMPERATURE_RANGE, "target_temperature_range"),
+            (ClimateEntityFeature.TARGET_HUMIDITY, "target_humidity"),
+            (ClimateEntityFeature.FAN_MODE, "fan_mode"),
+            (ClimateEntityFeature.PRESET_MODE, "preset_mode"),
+            (ClimateEntityFeature.SWING_MODE, "swing_mode"),
+            (ClimateEntityFeature.SWING_HORIZONTAL_MODE, "swing_horizontal_mode"),
+            (ClimateEntityFeature.TURN_ON, "turn_on"),
+            (ClimateEntityFeature.TURN_OFF, "turn_off"),
+        )
+        caps = [name for flag, name in mapping if features & flag]
+        # Every thermostat has modes (`hvac_modes` is required of it), though no feature flag says so.
+        if _bounded_string_list(st.attributes.get("hvac_modes")):
+            caps.insert(0, "hvac_mode")
+        return caps
     if domain == "fan":
         from homeassistant.components.fan import FanEntityFeature  # noqa: PLC0415
 
@@ -689,6 +791,22 @@ def serialize_entity_state(
         if not unit and hass is not None:
             unit = str(hass.config.units.temperature_unit or "")
 
+    if controllable and st.entity_id.startswith("climate."):
+        caps = _extract_capabilities(st)
+        for key, cap, limit in (
+            ("hvac_modes", "hvac_mode", 12),
+            ("fan_modes", "fan_mode", 16),
+            ("preset_modes", "preset_mode", 16),
+            ("swing_modes", "swing_mode", 12),
+            ("swing_horizontal_modes", "swing_horizontal_mode", 12),
+        ):
+            if cap in caps:
+                modes = _bounded_string_list(attrs.get(key), max_items=limit, max_len=32)
+                if modes:
+                    cleaned[key] = modes
+        icons = {key: resolve_mdi_svg_path(name) for key, name in _CLIMATE_CONTROL_ICONS.items()}
+        cleaned["control_icons"] = {key: path for key, path in icons.items() if path}
+
     labels = words.labels_for(st, language) if words is not None else {}
     payload: dict[str, Any] = {
         "entity_id": st.entity_id,
@@ -885,6 +1003,8 @@ class WidgetEntitySync:
             allowed_services = _COVER_ALLOWED_SERVICES
         elif domain == "fan":
             allowed_services = _FAN_ALLOWED_SERVICES
+        elif domain == "climate":
+            allowed_services = _CLIMATE_ALLOWED_SERVICES
         elif domain in ("switch", "input_boolean"):
             allowed_services = _TOGGLE_ALLOWED_SERVICES
         elif domain == "automation":
@@ -927,6 +1047,11 @@ class WidgetEntitySync:
                 return
         elif domain == "fan":
             err = _validate_fan_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "climate":
+            err = _validate_climate_service_data(self._hass, entity_id, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
