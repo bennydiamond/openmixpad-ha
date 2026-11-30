@@ -99,6 +99,22 @@ _CLIMATE_CONTROL_ICONS: dict[str, str] = {
     "hvac_fan_only": "mdi:fan",
 }
 
+_HUMIDIFIER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "toggle": frozenset(),
+    "set_humidity": frozenset({"humidity"}),
+    "set_mode": frozenset({"mode"}),
+}
+
+_WATER_HEATER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "set_temperature": frozenset({"temperature"}),
+    "set_operation_mode": frozenset({"operation_mode"}),
+    "set_away_mode": frozenset({"away_mode"}),
+}
+
 _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset(),
     "turn_off": frozenset(),
@@ -337,6 +353,56 @@ def _validate_climate_service_data(hass: HomeAssistant, entity_id: str, service_
     return None
 
 
+def _validate_humidifier_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate humidifier service arguments in-place against the entity's own limits and modes."""
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+    if "humidity" in service_data:
+        value = service_data["humidity"]
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return "invalid humidity"
+        lo = attrs.get("min_humidity")
+        hi = attrs.get("max_humidity")
+        value = float(value)
+        value = max(float(lo) if isinstance(lo, (int, float)) else 0.0, value)
+        value = min(float(hi) if isinstance(hi, (int, float)) else 100.0, value)
+        service_data["humidity"] = round(value)
+    if "mode" in service_data:
+        mode = service_data["mode"]
+        allowed = attrs.get("available_modes")
+        if not isinstance(mode, str) or not isinstance(allowed, (list, tuple)) or mode not in allowed:
+            return "mode is not in available_modes"
+    return None
+
+
+def _validate_water_heater_service_data(
+    hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]
+) -> str | None:
+    """Validate water heater service arguments in-place against the entity's own limits and modes."""
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+    if "temperature" in service_data:
+        value = service_data["temperature"]
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return "invalid temperature"
+        value = float(value)
+        lo = attrs.get("min_temp")
+        hi = attrs.get("max_temp")
+        if isinstance(lo, (int, float)):
+            value = max(float(lo), value)
+        if isinstance(hi, (int, float)):
+            value = min(float(hi), value)
+        service_data["temperature"] = round(value, 2)
+    if "operation_mode" in service_data:
+        mode = service_data["operation_mode"]
+        allowed = attrs.get("operation_list")
+        if not isinstance(mode, str) or not isinstance(allowed, (list, tuple)) or mode not in allowed:
+            return "operation_mode is not in operation_list"
+    if "away_mode" in service_data and not isinstance(service_data["away_mode"], bool):
+        return "away_mode must be a boolean"
+    return None
+
+
 def _validate_automation_service_data(service_data: dict[str, Any]) -> str | None:
     """Validate automation service arguments in-place; returns error message on invalid input."""
     if "skip_condition" in service_data and not isinstance(service_data["skip_condition"], bool):
@@ -428,6 +494,26 @@ def _extract_capabilities(st: State) -> list[str]:
             (CoverEntityFeature.SET_TILT_POSITION, "set_tilt_position"),
         )
         return [name for flag, name in mapping if features & flag]
+    if domain == "humidifier":
+        from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
+
+        # Switching and the target humidity belong to the domain (no flag says so); the modes follow their flag.
+        caps = ["turn_on", "turn_off", "toggle", "set_humidity"]
+        if features & HumidifierEntityFeature.MODES:
+            caps.append("mode")
+        return caps
+    if domain == "water_heater":
+        from homeassistant.components.water_heater import WaterHeaterEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            (WaterHeaterEntityFeature.TARGET_TEMPERATURE, "target_temperature"),
+            (WaterHeaterEntityFeature.OPERATION_MODE, "operation_mode"),
+            (WaterHeaterEntityFeature.AWAY_MODE, "away_mode"),
+        )
+        caps = [name for flag, name in mapping if features & flag]
+        if features & WaterHeaterEntityFeature.ON_OFF:
+            caps += ["turn_on", "turn_off"]
+        return caps
     if domain == "climate":
         from homeassistant.components.climate import ClimateEntityFeature  # noqa: PLC0415
 
@@ -791,6 +877,14 @@ def serialize_entity_state(
         if not unit and hass is not None:
             unit = str(hass.config.units.temperature_unit or "")
 
+    if controllable and st.entity_id.startswith("humidifier.") and "mode" in _extract_capabilities(st):
+        modes = _bounded_string_list(attrs.get("available_modes"), max_items=16, max_len=32)
+        if modes:
+            cleaned["available_modes"] = modes
+    if controllable and st.entity_id.startswith("water_heater.") and "operation_mode" in _extract_capabilities(st):
+        modes = _bounded_string_list(attrs.get("operation_list"), max_items=12, max_len=32)
+        if modes:
+            cleaned["operation_list"] = modes
     if controllable and st.entity_id.startswith("climate."):
         caps = _extract_capabilities(st)
         for key, cap, limit in (
@@ -1005,6 +1099,10 @@ class WidgetEntitySync:
             allowed_services = _FAN_ALLOWED_SERVICES
         elif domain == "climate":
             allowed_services = _CLIMATE_ALLOWED_SERVICES
+        elif domain == "humidifier":
+            allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
+        elif domain == "water_heater":
+            allowed_services = _WATER_HEATER_ALLOWED_SERVICES
         elif domain in ("switch", "input_boolean"):
             allowed_services = _TOGGLE_ALLOWED_SERVICES
         elif domain == "automation":
@@ -1052,6 +1150,16 @@ class WidgetEntitySync:
                 return
         elif domain == "climate":
             err = _validate_climate_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "humidifier":
+            err = _validate_humidifier_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "water_heater":
+            err = _validate_water_heater_service_data(self._hass, entity_id, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
