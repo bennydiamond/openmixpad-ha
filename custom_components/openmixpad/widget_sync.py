@@ -11,6 +11,7 @@ from typing import Any
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
@@ -113,6 +114,26 @@ _WATER_HEATER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "set_temperature": frozenset({"temperature"}),
     "set_operation_mode": frozenset({"operation_mode"}),
     "set_away_mode": frozenset({"away_mode"}),
+}
+
+_VACUUM_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "start": frozenset(),
+    "pause": frozenset(),
+    "stop": frozenset(),
+    "return_to_base": frozenset(),
+    "locate": frozenset(),
+    "clean_spot": frozenset(),
+    "clean_area": frozenset({"cleaning_area_id"}),
+    "turn_on": frozenset(),
+    "turn_off": frozenset(),
+    "set_fan_speed": frozenset({"fan_speed"}),
+}
+
+_LAWN_MOWER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "start_mowing": frozenset(),
+    "pause": frozenset(),
+    "dock": frozenset(),
+    "stop": frozenset(),
 }
 
 _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
@@ -403,6 +424,53 @@ def _validate_water_heater_service_data(
     return None
 
 
+def _vacuum_cleaning_areas(hass: HomeAssistant | None, entity_id: str) -> list[dict[str, str]]:
+    """The Home Assistant areas a vacuum can clean: the ones its rooms are mapped to, in the entity's settings.
+
+    The mapping is kept in the entity registry (`options.vacuum.area_mapping`, area id to room ids), not in the state,
+    so the device cannot see it unless it is sent. An area that is not mapped to a room, or no longer exists, is
+    left out.
+    """
+    if hass is None:
+        return []
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is None:
+        return []
+    mapping = (entry.options.get("vacuum") or {}).get("area_mapping")
+    if not isinstance(mapping, dict):
+        return []
+    areas = ar.async_get(hass)
+    out: list[dict[str, str]] = []
+    for area_id, rooms in mapping.items():
+        area = areas.async_get_area(area_id) if isinstance(area_id, str) else None
+        if area is not None and rooms:
+            out.append({"id": area_id, "name": str(area.name)[:40]})
+    out.sort(key=lambda a: a["name"].lower())
+    return out[:_MAX_PICKER_ITEMS]
+
+
+def _validate_vacuum_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate vacuum service arguments in-place: a fan speed the vacuum lists, areas it can clean."""
+    if "cleaning_area_id" in service_data:
+        ids = service_data["cleaning_area_id"]
+        allowed = {a["id"] for a in _vacuum_cleaning_areas(hass, entity_id)}
+        if (
+            not isinstance(ids, list)
+            or not ids
+            or len(ids) > _MAX_PICKER_ITEMS
+            or any(not isinstance(i, str) or i not in allowed for i in ids)
+        ):
+            return "cleaning_area_id is not a list of the vacuum's areas"
+        service_data["cleaning_area_id"] = list(dict.fromkeys(ids))
+    if "fan_speed" in service_data:
+        st = hass.states.get(entity_id)
+        allowed = st.attributes.get("fan_speed_list") if st is not None else None
+        speed = service_data["fan_speed"]
+        if not isinstance(speed, str) or not isinstance(allowed, (list, tuple)) or speed not in allowed:
+            return "fan_speed is not in fan_speed_list"
+    return None
+
+
 def _validate_automation_service_data(service_data: dict[str, Any]) -> str | None:
     """Validate automation service arguments in-place; returns error message on invalid input."""
     if "skip_condition" in service_data and not isinstance(service_data["skip_condition"], bool):
@@ -419,6 +487,16 @@ def _validate_cover_service_data(service_data: dict[str, Any]) -> str | None:
                 return f"invalid {key}"
             service_data[key] = max(0, min(100, round(val)))
     return None
+
+
+def _caps_from_flags(enum: Any, features: int, mapping: tuple[tuple[str, str], ...]) -> list[str]:
+    """Name the capabilities whose flag is set; a flag this Home Assistant release no longer has is skipped."""
+    out: list[str] = []
+    for flag, cap in mapping:
+        member = getattr(enum, flag, None)
+        if member is not None and features & member:
+            out.append(cap)
+    return out
 
 
 def _extract_capabilities(st: State) -> list[str]:
@@ -494,6 +572,32 @@ def _extract_capabilities(st: State) -> list[str]:
             (CoverEntityFeature.SET_TILT_POSITION, "set_tilt_position"),
         )
         return [name for flag, name in mapping if features & flag]
+    if domain == "vacuum":
+        from homeassistant.components.vacuum import VacuumEntityFeature  # noqa: PLC0415
+
+        # Flags a Home Assistant release no longer has are skipped.
+        mapping = (
+            ("START", "start"),
+            ("PAUSE", "pause"),
+            ("STOP", "stop"),
+            ("RETURN_HOME", "return_home"),
+            ("FAN_SPEED", "fan_speed"),
+            ("LOCATE", "locate"),
+            ("CLEAN_SPOT", "clean_spot"),
+            ("TURN_ON", "turn_on"),
+            ("TURN_OFF", "turn_off"),
+        )
+        return _caps_from_flags(VacuumEntityFeature, features, mapping)
+    if domain == "lawn_mower":
+        from homeassistant.components.lawn_mower import LawnMowerEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            ("START_MOWING", "start_mowing"),
+            ("PAUSE", "pause"),
+            ("DOCK", "dock"),
+            ("STOP", "stop"),
+        )
+        return _caps_from_flags(LawnMowerEntityFeature, features, mapping)
     if domain == "humidifier":
         from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
 
@@ -877,6 +981,19 @@ def serialize_entity_state(
         if not unit and hass is not None:
             unit = str(hass.config.units.temperature_unit or "")
 
+    if controllable and st.entity_id.startswith("vacuum.") and "fan_speed" in _extract_capabilities(st):
+        speeds = _bounded_string_list(attrs.get("fan_speed_list"), max_items=_MAX_PICKER_ITEMS, max_len=32)
+        if speeds:
+            cleaned["fan_speed_list"] = speeds
+    if controllable and st.entity_id.startswith("vacuum."):
+        from homeassistant.components.vacuum import VacuumEntityFeature  # noqa: PLC0415
+
+        clean_area = getattr(VacuumEntityFeature, "CLEAN_AREA", None)
+        raw = attrs.get("supported_features", 0)
+        has_flag = clean_area is not None and isinstance(raw, int) and bool(raw & clean_area)
+        areas = _vacuum_cleaning_areas(hass, st.entity_id) if has_flag else []
+        if areas:
+            cleaned["cleaning_areas"] = areas
     if controllable and st.entity_id.startswith("humidifier.") and "mode" in _extract_capabilities(st):
         modes = _bounded_string_list(attrs.get("available_modes"), max_items=16, max_len=32)
         if modes:
@@ -918,6 +1035,8 @@ def serialize_entity_state(
     }
     if controllable:
         caps = _extract_capabilities(st)
+        if st.entity_id.startswith("vacuum.") and cleaned.get("cleaning_areas"):
+            caps.append("clean_area")
         if caps:
             payload["capabilities"] = caps
     if labels:
@@ -1099,6 +1218,10 @@ class WidgetEntitySync:
             allowed_services = _FAN_ALLOWED_SERVICES
         elif domain == "climate":
             allowed_services = _CLIMATE_ALLOWED_SERVICES
+        elif domain == "vacuum":
+            allowed_services = _VACUUM_ALLOWED_SERVICES
+        elif domain == "lawn_mower":
+            allowed_services = _LAWN_MOWER_ALLOWED_SERVICES
         elif domain == "humidifier":
             allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
         elif domain == "water_heater":
@@ -1150,6 +1273,11 @@ class WidgetEntitySync:
                 return
         elif domain == "climate":
             err = _validate_climate_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "vacuum":
+            err = _validate_vacuum_service_data(self._hass, entity_id, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
