@@ -136,6 +136,22 @@ _LAWN_MOWER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "stop": frozenset(),
 }
 
+_ALARM_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "alarm_disarm": frozenset(),
+    "alarm_arm_home": frozenset(),
+    "alarm_arm_away": frozenset(),
+    "alarm_arm_night": frozenset(),
+    "alarm_arm_vacation": frozenset(),
+    "alarm_arm_custom_bypass": frozenset(),
+    "alarm_trigger": frozenset(),
+}
+
+_LOCK_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "lock": frozenset(),
+    "unlock": frozenset(),
+    "open": frozenset(),
+}
+
 _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset(),
     "turn_off": frozenset(),
@@ -598,6 +614,37 @@ def _extract_capabilities(st: State) -> list[str]:
             ("STOP", "stop"),
         )
         return _caps_from_flags(LawnMowerEntityFeature, features, mapping)
+    if domain == "alarm_control_panel":
+        from homeassistant.components.alarm_control_panel import AlarmControlPanelEntityFeature  # noqa: PLC0415
+
+        code_format = st.attributes.get("code_format")
+        has_code = code_format is not None and str(code_format).strip() != ""
+        code_arm_required = bool(st.attributes.get("code_arm_required", True))
+        caps: list[str] = []
+        if not has_code:
+            caps.append("disarm")
+        if not has_code or not code_arm_required:
+            mapping = (
+                (AlarmControlPanelEntityFeature.ARM_HOME, "arm_home"),
+                (AlarmControlPanelEntityFeature.ARM_AWAY, "arm_away"),
+                (AlarmControlPanelEntityFeature.ARM_NIGHT, "arm_night"),
+                (AlarmControlPanelEntityFeature.ARM_VACATION, "arm_vacation"),
+                (AlarmControlPanelEntityFeature.ARM_CUSTOM_BYPASS, "arm_custom_bypass"),
+            )
+            caps.extend(name for flag, name in mapping if features & flag)
+        if features & AlarmControlPanelEntityFeature.TRIGGER:
+            caps.append("trigger")
+        return caps
+    if domain == "lock":
+        from homeassistant.components.lock import LockEntityFeature  # noqa: PLC0415
+
+        code_format = st.attributes.get("code_format")
+        if code_format is not None and str(code_format).strip() != "":
+            return []
+        caps = ["lock", "unlock"]
+        if features & LockEntityFeature.OPEN:
+            caps.append("open")
+        return caps
     if domain == "humidifier":
         from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
 
@@ -1222,6 +1269,10 @@ class WidgetEntitySync:
             allowed_services = _VACUUM_ALLOWED_SERVICES
         elif domain == "lawn_mower":
             allowed_services = _LAWN_MOWER_ALLOWED_SERVICES
+        elif domain == "alarm_control_panel":
+            allowed_services = _ALARM_ALLOWED_SERVICES
+        elif domain == "lock":
+            allowed_services = _LOCK_ALLOWED_SERVICES
         elif domain == "humidifier":
             allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
         elif domain == "water_heater":
