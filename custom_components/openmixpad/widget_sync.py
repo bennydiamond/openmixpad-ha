@@ -201,6 +201,21 @@ _MEDIA_PLAYER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "repeat_set": frozenset({"repeat"}),
 }
 
+_TIMER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "start": frozenset({"duration"}),
+    "pause": frozenset(),
+    "cancel": frozenset(),
+    "finish": frozenset(),
+    "change": frozenset({"duration"}),
+}
+
+_COUNTER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "increment": frozenset(),
+    "decrement": frozenset(),
+    "reset": frozenset(),
+    "set_value": frozenset({"value"}),
+}
+
 
 def redact_action_data(data: Any) -> dict[str, Any]:
     """Return a copy of action service_data with secret keys replaced by '***'."""
@@ -318,6 +333,62 @@ def _validate_valve_service_data(service_data: dict[str, Any]) -> str | None:
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             return "invalid position"
         service_data["position"] = max(0, min(100, round(val)))
+    return None
+
+
+def _is_valid_timer_duration(raw: Any, *, allow_signed: bool) -> bool:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return (-86400 <= raw <= 86400) if allow_signed else (0 <= raw <= 86400)
+    if not isinstance(raw, str):
+        return False
+    s = raw.strip()
+    if not s:
+        return False
+    if s[0] in ("+", "-"):
+        if not allow_signed:
+            return False
+        s = s[1:]
+    parts = s.split(":")
+    if len(parts) != 3 or any(not p.isdigit() for p in parts):
+        return False
+    hh, mm, ss = (int(p) for p in parts)
+    return 0 <= hh <= 999 and 0 <= mm <= 59 and 0 <= ss <= 59
+
+
+def _validate_timer_service_data(service: str, service_data: dict[str, Any]) -> str | None:
+    """Validate timer service arguments in-place; returns error message on invalid input."""
+    if service == "change":
+        if "duration" not in service_data:
+            return "missing duration"
+        if not _is_valid_timer_duration(service_data["duration"], allow_signed=True):
+            return "invalid duration"
+    elif service == "start" and "duration" in service_data:
+        if not _is_valid_timer_duration(service_data["duration"], allow_signed=False):
+            return "invalid duration"
+    return None
+
+
+def _validate_counter_service_data(
+    hass: HomeAssistant, entity_id: str, service: str, service_data: dict[str, Any]
+) -> str | None:
+    """Validate and clamp counter service arguments in-place; returns error message on invalid input."""
+    if service != "set_value":
+        return None
+    if "value" not in service_data:
+        return "missing value"
+    val = service_data["value"]
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return "invalid value"
+    ival = round(val)
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+    lo = attrs.get("minimum")
+    hi = attrs.get("maximum")
+    if isinstance(lo, (int, float)) and not isinstance(lo, bool):
+        ival = max(round(lo), ival)
+    if isinstance(hi, (int, float)) and not isinstance(hi, bool):
+        ival = min(round(hi), ival)
+    service_data["value"] = ival
     return None
 
 
@@ -672,6 +743,10 @@ def _extract_capabilities(st: State) -> list[str]:
         from homeassistant.components.todo import TodoListEntityFeature  # noqa: PLC0415
 
         return ["toggle_item"] if (features & TodoListEntityFeature.UPDATE_TODO_ITEM) else []
+    if domain == "timer":
+        return ["start", "pause", "cancel", "finish", "change"]
+    if domain == "counter":
+        return ["increment", "decrement", "reset", "set_value"]
     if domain == "humidifier":
         from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
 
@@ -1305,6 +1380,10 @@ class WidgetEntitySync:
             allowed_services = _LOCK_ALLOWED_SERVICES
         elif domain == "todo":
             allowed_services = _TODO_ALLOWED_SERVICES
+        elif domain == "timer":
+            allowed_services = _TIMER_ALLOWED_SERVICES
+        elif domain == "counter":
+            allowed_services = _COUNTER_ALLOWED_SERVICES
         elif domain == "humidifier":
             allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
         elif domain == "water_heater":
@@ -1371,6 +1450,16 @@ class WidgetEntitySync:
                 return
         elif domain == "water_heater":
             err = _validate_water_heater_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "timer":
+            err = _validate_timer_service_data(service, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "counter":
+            err = _validate_counter_service_data(self._hass, entity_id, service, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return

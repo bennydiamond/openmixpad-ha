@@ -80,4 +80,13 @@ def default_icon_for_entity(entity_id: str, device_class: str | None, state: str
         return "mdi:home" if object_id == "home" else "mdi:map-marker-radius"
     if domain == "sun":
         return "mdi:weather-night" if (state or "").strip().lower() == "below_horizon" else "mdi:white-balance-sunny"
+    if domain == "timer":
+        st = (state or "").strip().lower()
+        if st == "active":
+            return "mdi:timer-sand"
+        if st == "paused":
+            return "mdi:timer-pause-outline"
+        return "mdi:timer-outline"
+    if domain == "counter":
+        return "mdi:counter"
     return "mdi:bookmark"  # what the frontend shows for a domain it does not know
