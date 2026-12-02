@@ -152,6 +152,10 @@ _LOCK_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "open": frozenset(),
 }
 
+_TODO_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "update_item": frozenset({"item", "status"}),
+}
+
 _TOGGLE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "turn_on": frozenset(),
     "turn_off": frozenset(),
@@ -440,6 +444,25 @@ def _validate_water_heater_service_data(
     return None
 
 
+def _validate_todo_service_data(todo_items: list[dict[str, Any]] | None, service_data: dict[str, Any]) -> str | None:
+    """Validate todo.update_item arguments (item uid/summary and completed|needs_action status)."""
+    item = service_data.get("item")
+    if not isinstance(item, str) or not item.strip():
+        return "item must be a non-empty string"
+    if len(item) > 80:
+        return "item is too long"
+    if todo_items is not None:
+        known = {it.get("uid") for it in todo_items if it.get("uid")} | {
+            it.get("summary") for it in todo_items if it.get("summary")
+        }
+        if item not in known:
+            return "item is not in todo list"
+    status = service_data.get("status")
+    if status not in ("completed", "needs_action"):
+        return "status must be completed or needs_action"
+    return None
+
+
 def _vacuum_cleaning_areas(hass: HomeAssistant | None, entity_id: str) -> list[dict[str, str]]:
     """The Home Assistant areas a vacuum can clean: the ones its rooms are mapped to, in the entity's settings.
 
@@ -645,6 +668,10 @@ def _extract_capabilities(st: State) -> list[str]:
         if features & LockEntityFeature.OPEN:
             caps.append("open")
         return caps
+    if domain == "todo":
+        from homeassistant.components.todo import TodoListEntityFeature  # noqa: PLC0415
+
+        return ["toggle_item"] if (features & TodoListEntityFeature.UPDATE_TODO_ITEM) else []
     if domain == "humidifier":
         from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
 
@@ -906,6 +933,9 @@ def _compact_todo_items(items: Any) -> list[dict[str, Any]]:
             continue
         done = str(it.get("status") or "") == "completed"
         item: dict[str, Any] = {"summary": summary, "done": done}
+        uid = str(it.get("uid") or "").strip()[:64]
+        if uid:
+            item["uid"] = uid
         due = _calendar_time(it.get("due"))
         if due is not None:
             item["due"] = due[0]
@@ -1273,6 +1303,8 @@ class WidgetEntitySync:
             allowed_services = _ALARM_ALLOWED_SERVICES
         elif domain == "lock":
             allowed_services = _LOCK_ALLOWED_SERVICES
+        elif domain == "todo":
+            allowed_services = _TODO_ALLOWED_SERVICES
         elif domain == "humidifier":
             allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
         elif domain == "water_heater":
@@ -1347,6 +1379,11 @@ class WidgetEntitySync:
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
+        elif domain == "todo":
+            err = _validate_todo_service_data(self._todo_items.get(entity_id), service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
         _LOGGER.debug(
             "Dispatching ha_action %s.%s on %s (data=%s)",
             domain,
@@ -1368,6 +1405,8 @@ class WidgetEntitySync:
             await self._send_action_result(req_id, False, err_msg)
             return
         await self._send_action_result(req_id, True)
+        if domain == "todo":
+            await self._async_refresh_and_push_lists((entity_id,))
 
     async def _send_action_result(self, req_id: str, ok: bool, error: str = "") -> None:
         if not req_id or not self._client.connected:
