@@ -234,6 +234,30 @@ _UPDATE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "clear_skipped": frozenset(),
 }
 
+_NUMBER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "set_value": frozenset({"value"}),
+}
+
+_SELECT_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "select_option": frozenset({"option"}),
+}
+
+_DATE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "set_value": frozenset({"date"}),
+}
+
+_TIME_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "set_value": frozenset({"time"}),
+}
+
+_DATETIME_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "set_value": frozenset({"datetime"}),
+}
+
+_INPUT_DATETIME_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "set_datetime": frozenset({"date", "time", "datetime"}),
+}
+
 
 def redact_action_data(data: Any) -> dict[str, Any]:
     """Return a copy of action service_data with secret keys replaced by '***'."""
@@ -474,6 +498,123 @@ def _validate_update_service_data(
         features = int(st.attributes.get("supported_features") or 0) if st is not None else 0
         if not (features & UpdateEntityFeature.BACKUP):
             return "backup is not supported"
+    return None
+
+
+def _validate_number_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate number/input_number `set_value` arguments against [min, max]."""
+    if "value" not in service_data:
+        return "missing value"
+    val = service_data["value"]
+    if not isinstance(val, (int, float)) or isinstance(val, bool):
+        return "invalid value"
+    fval = float(val)
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+    lo = attrs.get("min")
+    hi = attrs.get("max")
+    if isinstance(lo, (int, float)) and not isinstance(lo, bool) and fval < float(lo):
+        return "value below min"
+    if isinstance(hi, (int, float)) and not isinstance(hi, bool) and fval > float(hi):
+        return "value above max"
+    service_data["value"] = fval
+    return None
+
+
+def _validate_select_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate select/input_select `select_option` against entity `options`."""
+    opt = service_data.get("option")
+    if not isinstance(opt, str) or not opt.strip():
+        return "invalid option"
+    st = hass.states.get(entity_id)
+    allowed = _bounded_string_list(st.attributes.get("options"), max_items=32, max_len=48) if st is not None else []
+    if not allowed or opt not in allowed:
+        return "option is not in options"
+    service_data["option"] = opt
+    return None
+
+
+def _is_valid_iso_date(raw: Any) -> bool:
+    from datetime import date  # noqa: PLC0415
+
+    if not isinstance(raw, str) or len(raw.strip()) != 10:
+        return False
+    try:
+        date.fromisoformat(raw.strip())
+    except ValueError:
+        return False
+    return True
+
+
+def _is_valid_iso_time(raw: Any) -> bool:
+    from datetime import time  # noqa: PLC0415
+
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    try:
+        time.fromisoformat(raw.strip())
+    except ValueError:
+        return False
+    return True
+
+
+def _is_valid_iso_datetime(raw: Any) -> bool:
+    from datetime import datetime  # noqa: PLC0415
+
+    if not isinstance(raw, str) or "T" not in raw.strip() and " " not in raw.strip():
+        return False
+    try:
+        datetime.fromisoformat(raw.strip())
+    except ValueError:
+        return False
+    return True
+
+
+def _validate_datetime_domain_service_data(
+    hass: HomeAssistant, entity_id: str, domain: str, service_data: dict[str, Any]
+) -> str | None:
+    """Validate date, time, datetime, and input_datetime service arguments."""
+    if domain == "date":
+        if not _is_valid_iso_date(service_data.get("date")):
+            return "invalid date"
+        service_data["date"] = str(service_data["date"]).strip()
+        return None
+    if domain == "time":
+        if not _is_valid_iso_time(service_data.get("time")):
+            return "invalid time"
+        service_data["time"] = str(service_data["time"]).strip()
+        return None
+    if domain == "datetime":
+        if not _is_valid_iso_datetime(service_data.get("datetime")):
+            return "invalid datetime"
+        service_data["datetime"] = str(service_data["datetime"]).strip()
+        return None
+
+    # input_datetime
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+    has_date = bool(attrs.get("has_date", True))
+    has_time = bool(attrs.get("has_time", True))
+    if not any(k in service_data for k in ("date", "time", "datetime")):
+        return "missing date or time"
+    if "date" in service_data:
+        if not has_date:
+            return "date is not enabled"
+        if not _is_valid_iso_date(service_data["date"]):
+            return "invalid date"
+        service_data["date"] = str(service_data["date"]).strip()
+    if "time" in service_data:
+        if not has_time:
+            return "time is not enabled"
+        if not _is_valid_iso_time(service_data["time"]):
+            return "invalid time"
+        service_data["time"] = str(service_data["time"]).strip()
+    if "datetime" in service_data:
+        if not (has_date and has_time):
+            return "datetime requires both date and time"
+        if not _is_valid_iso_datetime(service_data["datetime"]):
+            return "invalid datetime"
+        service_data["datetime"] = str(service_data["datetime"]).strip()
     return None
 
 
@@ -860,6 +1001,23 @@ def _extract_capabilities(st: State) -> list[str]:
             caps.append("backup")
         caps.append("skip")
         return caps
+    if domain in ("number", "input_number"):
+        return ["set_value"]
+    if domain in ("select", "input_select"):
+        return ["select_option"] if _bounded_string_list(st.attributes.get("options"), max_items=32, max_len=48) else []
+    if domain == "date":
+        return ["set_date"]
+    if domain == "time":
+        return ["set_time"]
+    if domain == "datetime":
+        return ["set_date", "set_time"]
+    if domain == "input_datetime":
+        caps = []
+        if st.attributes.get("has_date"):
+            caps.append("set_date")
+        if st.attributes.get("has_time"):
+            caps.append("set_time")
+        return caps
     if domain == "humidifier":
         from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
 
@@ -1194,6 +1352,10 @@ def serialize_entity_state(
         activities = _bounded_string_list(attrs.get("activity_list"))
         if activities:
             cleaned["activity_list"] = activities
+    elif controllable and st.entity_id.startswith(("select.", "input_select.")):
+        options = _bounded_string_list(attrs.get("options"), max_items=32, max_len=48)
+        if options:
+            cleaned["options"] = options
     elif st.entity_id.startswith(("person.", "device_tracker.", "media_player.", "camera.", "image.")):
         # The picture's address only, never its bytes: the device fetches and scales the image itself. For a media
         # player this is the album art, and the address changes with the track; for a camera it is the snapshot
@@ -1511,6 +1673,18 @@ class WidgetEntitySync:
             allowed_services = _REMOTE_ALLOWED_SERVICES
         elif domain == "update":
             allowed_services = _UPDATE_ALLOWED_SERVICES
+        elif domain in ("number", "input_number"):
+            allowed_services = _NUMBER_ALLOWED_SERVICES
+        elif domain in ("select", "input_select"):
+            allowed_services = _SELECT_ALLOWED_SERVICES
+        elif domain == "date":
+            allowed_services = _DATE_ALLOWED_SERVICES
+        elif domain == "time":
+            allowed_services = _TIME_ALLOWED_SERVICES
+        elif domain == "datetime":
+            allowed_services = _DATETIME_ALLOWED_SERVICES
+        elif domain == "input_datetime":
+            allowed_services = _INPUT_DATETIME_ALLOWED_SERVICES
         elif domain == "humidifier":
             allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
         elif domain == "water_heater":
@@ -1602,6 +1776,21 @@ class WidgetEntitySync:
                 return
         elif domain == "update":
             err = _validate_update_service_data(self._hass, entity_id, service, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain in ("number", "input_number"):
+            err = _validate_number_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain in ("select", "input_select"):
+            err = _validate_select_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain in ("date", "time", "datetime", "input_datetime"):
+            err = _validate_datetime_domain_service_data(self._hass, entity_id, domain, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
