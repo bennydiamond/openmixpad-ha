@@ -216,6 +216,24 @@ _COUNTER_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
     "set_value": frozenset({"value"}),
 }
 
+_SIREN_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset({"tone", "volume_level", "duration"}),
+    "turn_off": frozenset(),
+    "toggle": frozenset(),
+}
+
+_REMOTE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "turn_on": frozenset({"activity"}),
+    "turn_off": frozenset(),
+    "toggle": frozenset(),
+}
+
+_UPDATE_ALLOWED_SERVICES: dict[str, frozenset[str]] = {
+    "install": frozenset({"backup"}),
+    "skip": frozenset(),
+    "clear_skipped": frozenset(),
+}
+
 
 def redact_action_data(data: Any) -> dict[str, Any]:
     """Return a copy of action service_data with secret keys replaced by '***'."""
@@ -389,6 +407,73 @@ def _validate_counter_service_data(
     if isinstance(hi, (int, float)) and not isinstance(hi, bool):
         ival = min(round(hi), ival)
     service_data["value"] = ival
+    return None
+
+
+def _siren_tones(raw: Any) -> list[str]:
+    if isinstance(raw, dict):
+        return sorted(str(k).strip()[:_MAX_PICKER_ITEM_LEN] for k in raw if str(k).strip())[:_MAX_PICKER_ITEMS]
+    return _bounded_string_list(raw)
+
+
+def _validate_siren_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate and clamp siren service arguments in-place; returns error message on invalid input."""
+    st = hass.states.get(entity_id)
+    attrs = st.attributes if st is not None else {}
+
+    if "tone" in service_data:
+        tone = service_data["tone"]
+        if not isinstance(tone, str) or not tone.strip():
+            return "invalid tone"
+        tone = tone.strip()
+        tones = _siren_tones(attrs.get("available_tones"))
+        if not tones or tone not in tones:
+            return "tone is not in available_tones"
+        service_data["tone"] = tone
+
+    if "volume_level" in service_data:
+        vol = service_data["volume_level"]
+        if not isinstance(vol, (int, float)) or isinstance(vol, bool):
+            return "invalid volume_level"
+        service_data["volume_level"] = max(0.0, min(1.0, float(vol)))
+
+    if "duration" in service_data:
+        dur = service_data["duration"]
+        if not isinstance(dur, (int, float)) or isinstance(dur, bool):
+            return "invalid duration"
+        service_data["duration"] = max(1, min(300, round(dur)))
+
+    return None
+
+
+def _validate_remote_service_data(hass: HomeAssistant, entity_id: str, service_data: dict[str, Any]) -> str | None:
+    """Validate remote service arguments in-place; returns error message on invalid input."""
+    if "activity" in service_data:
+        act = service_data["activity"]
+        if not isinstance(act, str) or not act.strip():
+            return "invalid activity"
+        act = act.strip()
+        st = hass.states.get(entity_id)
+        allowed = _bounded_string_list(st.attributes.get("activity_list")) if st is not None else []
+        if act not in allowed:
+            return "activity is not in activity_list"
+        service_data["activity"] = act
+    return None
+
+
+def _validate_update_service_data(
+    hass: HomeAssistant, entity_id: str, service: str, service_data: dict[str, Any]
+) -> str | None:
+    """Validate update service arguments in-place; returns error message on invalid input."""
+    if service == "install" and "backup" in service_data:
+        if not isinstance(service_data["backup"], bool):
+            return "backup must be a boolean"
+        from homeassistant.components.update import UpdateEntityFeature  # noqa: PLC0415
+
+        st = hass.states.get(entity_id)
+        features = int(st.attributes.get("supported_features") or 0) if st is not None else 0
+        if not (features & UpdateEntityFeature.BACKUP):
+            return "backup is not supported"
     return None
 
 
@@ -747,6 +832,34 @@ def _extract_capabilities(st: State) -> list[str]:
         return ["start", "pause", "cancel", "finish", "change"]
     if domain == "counter":
         return ["increment", "decrement", "reset", "set_value"]
+    if domain == "siren":
+        from homeassistant.components.siren import SirenEntityFeature  # noqa: PLC0415
+
+        mapping = (
+            ("TURN_ON", "turn_on"),
+            ("TURN_OFF", "turn_off"),
+            ("TONES", "tones"),
+            ("VOLUME_SET", "volume_set"),
+            ("DURATION", "duration"),
+        )
+        return _caps_from_flags(SirenEntityFeature, features, mapping)
+    if domain == "remote":
+        from homeassistant.components.remote import RemoteEntityFeature  # noqa: PLC0415
+
+        caps = ["on_off"]
+        if (features & RemoteEntityFeature.ACTIVITY) and _bounded_string_list(st.attributes.get("activity_list")):
+            caps.append("activity")
+        return caps
+    if domain == "update":
+        from homeassistant.components.update import UpdateEntityFeature  # noqa: PLC0415
+
+        caps = []
+        if features & UpdateEntityFeature.INSTALL:
+            caps.append("install")
+        if features & UpdateEntityFeature.BACKUP:
+            caps.append("backup")
+        caps.append("skip")
+        return caps
     if domain == "humidifier":
         from homeassistant.components.humidifier import HumidifierEntityFeature  # noqa: PLC0415
 
@@ -1073,6 +1186,14 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
+    elif controllable and st.entity_id.startswith("siren."):
+        tones = _siren_tones(attrs.get("available_tones"))
+        if tones:
+            cleaned["available_tones"] = tones
+    elif controllable and st.entity_id.startswith("remote."):
+        activities = _bounded_string_list(attrs.get("activity_list"))
+        if activities:
+            cleaned["activity_list"] = activities
     elif st.entity_id.startswith(("person.", "device_tracker.", "media_player.", "camera.", "image.")):
         # The picture's address only, never its bytes: the device fetches and scales the image itself. For a media
         # player this is the album art, and the address changes with the track; for a camera it is the snapshot
@@ -1384,6 +1505,12 @@ class WidgetEntitySync:
             allowed_services = _TIMER_ALLOWED_SERVICES
         elif domain == "counter":
             allowed_services = _COUNTER_ALLOWED_SERVICES
+        elif domain == "siren":
+            allowed_services = _SIREN_ALLOWED_SERVICES
+        elif domain == "remote":
+            allowed_services = _REMOTE_ALLOWED_SERVICES
+        elif domain == "update":
+            allowed_services = _UPDATE_ALLOWED_SERVICES
         elif domain == "humidifier":
             allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
         elif domain == "water_heater":
@@ -1460,6 +1587,21 @@ class WidgetEntitySync:
                 return
         elif domain == "counter":
             err = _validate_counter_service_data(self._hass, entity_id, service, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "siren":
+            err = _validate_siren_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "remote":
+            err = _validate_remote_service_data(self._hass, entity_id, service_data)
+            if err is not None:
+                await self._send_action_result(req_id, False, err)
+                return
+        elif domain == "update":
+            err = _validate_update_service_data(self._hass, entity_id, service, service_data)
             if err is not None:
                 await self._send_action_result(req_id, False, err)
                 return
