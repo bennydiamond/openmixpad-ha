@@ -149,6 +149,9 @@
       },
       "auto_home": {
         "name": "Auto-return to main page"
+      },
+      "bluetooth_proxy": {
+        "name": "Bluetooth proxy"
       }
     },
     "time": {

@@ -100,14 +100,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
     entry.async_on_unload(client.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Which entities exist depends on the mode (see entity.DIMMER_ONLY_KEYS): when the device goes from dimmer to
-    # switch mode or back, the entry reloads and the platforms set up again for the new mode.
-    mode_at_setup = dimmer_mode(client.state)
+    # Which entities exist depends on the mode (see entity.DIMMER_ONLY_KEYS) and on the settings the firmware has
+    # (the Bluetooth proxy switch, switch.py): when the device goes from dimmer to switch mode or back, or an update
+    # brings the bluetooth settings, the entry reloads and the platforms set up again.
+    def _shape() -> tuple[str, bool]:
+        return dimmer_mode(client.state), "bluetooth" in client.state.get("config", {})
+
+    shape_at_setup = _shape()
     reloading = False
 
     def _mode_changed() -> None:
         nonlocal reloading
-        if not reloading and dimmer_mode(client.state) != mode_at_setup:
+        if not reloading and _shape() != shape_at_setup:
             reloading = True
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
