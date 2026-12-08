@@ -1420,6 +1420,15 @@ def serialize_entity_state(
         speeds = _bounded_string_list(attrs.get("fan_speed_list"), max_items=_MAX_PICKER_ITEMS, max_len=32)
         if speeds:
             cleaned["fan_speed_list"] = speeds
+    if st.entity_id.startswith("vacuum.") and words is not None:
+        speed_keys = list(cleaned.get("fan_speed_list") or [])
+        cur_speed = cleaned.get("fan_speed")
+        if isinstance(cur_speed, str) and cur_speed and cur_speed not in speed_keys:
+            speed_keys.append(cur_speed)
+        if speed_keys:
+            speed_labels = words.attribute_words_for(st, language, "fan_speed", speed_keys)
+            if speed_labels:
+                cleaned["fan_speed_labels"] = speed_labels
     if controllable and st.entity_id.startswith("vacuum."):
         from homeassistant.components.vacuum import VacuumEntityFeature  # noqa: PLC0415
 

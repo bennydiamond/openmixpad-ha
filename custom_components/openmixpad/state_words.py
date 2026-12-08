@@ -104,6 +104,35 @@ class StateWords:
                 return word
         return table.get(f"component.{domain}.entity_component._.state.{state}") or ""
 
+    def attribute_words_for(self, st: State, language: str, attribute: str, values: Iterable[str]) -> dict[str, str]:
+        """The words Home Assistant has for an attribute's values, in `language` (entity translation then domain)."""
+        if not wants_words(language):
+            return {}
+        table = self._tables.get(language)
+        if not table:
+            return {}
+        domain = st.entity_id.split(".", 1)[0]
+        entry = er.async_get(self._hass).async_get(st.entity_id)
+        out: dict[str, str] = {}
+        for value in values:
+            if not isinstance(value, str) or not value:
+                continue
+            word = ""
+            if entry is not None and entry.platform and entry.translation_key:
+                word = (
+                    table.get(
+                        f"component.{entry.platform}.entity.{domain}.{entry.translation_key}"
+                        f".state_attributes.{attribute}.state.{value}"
+                    )
+                    or ""
+                )
+            if not word:
+                dom_key = f"component.{domain}.entity_component._.state_attributes.{attribute}.state.{value}"
+                word = table.get(dom_key) or ""
+            if word:
+                out[value] = word
+        return out
+
 
 def locale_payload(hass: HomeAssistant) -> dict[str, Any]:
     """What the device is told about the instance: its language, country and time zone, and the unit names."""
