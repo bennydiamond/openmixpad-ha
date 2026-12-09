@@ -234,3 +234,35 @@ async def test_clean_area_is_called_with_areas_the_vacuum_can_clean(hass: HomeAs
         await act({"cleaning_area_id": bad})
         assert client.results == [("r1", False, "cleaning_area_id is not a list of the vacuum's areas")], bad
     assert len(calls) == 1
+
+
+def test_fan_speed_labels_are_localized_from_state_words(hass: HomeAssistant) -> None:
+    from custom_components.openmixpad.state_words import StateWords
+
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        "vacuum", "roborock", "vac1", suggested_object_id="roborock", translation_key="roborock_vacuum"
+    )
+    hass.states.async_set(
+        entry.entity_id,
+        "docked",
+        {
+            "supported_features": V.FAN_SPEED,
+            "fan_speed": "auto_clean",
+            "fan_speed_list": ["auto_clean", "silent", "custom_x"],
+        },
+    )
+    st = hass.states.get(entry.entity_id)
+    assert st is not None
+    words = StateWords(hass)
+    auto_key = "component.roborock.entity.vacuum.roborock_vacuum.state_attributes.fan_speed.state.auto_clean"
+    words._tables["fr"] = {
+        auto_key: "Nettoyage auto",
+        "component.vacuum.entity_component._.state_attributes.fan_speed.state.silent": "Silencieux",
+    }
+    payload = serialize_entity_state(st, controllable=True, hass=hass, words=words, language="fr")
+    assert payload is not None
+    assert payload["attributes"]["fan_speed_labels"] == {
+        "auto_clean": "Nettoyage auto",
+        "silent": "Silencieux",
+    }

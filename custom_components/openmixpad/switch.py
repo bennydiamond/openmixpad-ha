@@ -1,4 +1,4 @@
-"""Switches: night mode and the screen's behaviour around it."""
+"""Switches: night mode and the screen's behaviour around it, and the Bluetooth proxy."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from .entity import MixpadEntity
 @dataclass(frozen=True, kw_only=True)
 class MixpadSwitchDescription(SwitchEntityDescription):
     setting: str
+    namespace: str = "display"
 
 
 SWITCHES: tuple[MixpadSwitchDescription, ...] = (
@@ -50,13 +51,26 @@ SWITCHES: tuple[MixpadSwitchDescription, ...] = (
         translation_key="auto_home",
         entity_category=EntityCategory.CONFIG,
     ),
+    # The setting, not the proxy's state: it stays available while the proxy cannot run (Wi-Fi setup). The proxy
+    # itself is a separate ESPHome device (docs/architecture/ha_bluetooth_proxy_design.md section 8.2 in the firmware).
+    MixpadSwitchDescription(
+        key="bluetooth_proxy",
+        namespace="bluetooth",
+        setting="proxy_enabled",
+        translation_key="bluetooth_proxy",
+        icon="mdi:bluetooth",
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: MixpadConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities(MixpadSwitch(entry.runtime_data, d) for d in SWITCHES)
+    client = entry.runtime_data
+    # Firmware from before a namespace existed does not report it: its switches are not created.
+    config = client.state.get("config", {})
+    async_add_entities(MixpadSwitch(client, d) for d in SWITCHES if d.namespace == "display" or d.namespace in config)
 
 
 class MixpadSwitch(MixpadEntity, SwitchEntity):
@@ -68,11 +82,14 @@ class MixpadSwitch(MixpadEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        raw = self.client.config("display", self.entity_description.setting)
+        d = self.entity_description
+        raw = self.client.config(d.namespace, d.setting)
         return None if raw not in ("true", "false") else raw == "true"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.client.async_set_config("display", **{self.entity_description.setting: "true"})
+        d = self.entity_description
+        await self.client.async_set_config(d.namespace, **{d.setting: "true"})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.client.async_set_config("display", **{self.entity_description.setting: "false"})
+        d = self.entity_description
+        await self.client.async_set_config(d.namespace, **{d.setting: "false"})

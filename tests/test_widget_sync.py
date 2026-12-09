@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 
-from homeassistant.core import State
+from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
 from custom_components.openmixpad.mdi import default_icon_for_entity
@@ -83,6 +83,33 @@ def test_serialize_weather_entity_with_forecast_and_optional_attrs() -> None:
     assert payload["attributes"]["temp_low"] == 9.0
     assert len(payload["attributes"]["forecast"]) == 1
     assert "uv_index" not in payload["attributes"]
+
+
+def test_serialize_weather_forecast_condition_labels(hass: HomeAssistant) -> None:
+    from custom_components.openmixpad.state_words import StateWords
+
+    st = State("weather.demo", "sunny", {"friendly_name": "Demo Weather"})
+    words = StateWords(hass)
+    words._tables["fr"] = {
+        "component.weather.entity_component._.state.sunny": "Ensoleillé",
+        "component.weather.entity_component._.state.rainy": "Pluvieux",
+        "component.weather.entity_component._.state.cloudy": "Nuageux",
+    }
+    payload = serialize_entity_state(
+        st,
+        hass=hass,
+        words=words,
+        language="fr",
+        weather_forecast=[
+            {"condition": "rainy", "temperature": 22.0, "templow": 15.0},
+            {"condition": "cloudy", "temperature": 15.0, "templow": 9.0},
+        ],
+    )
+    assert payload is not None
+    assert payload["attributes"]["condition_labels"] == {
+        "rainy": "Pluvieux",
+        "cloudy": "Nuageux",
+    }
 
 
 def test_serialize_weather_nighttime_forecast_uses_next_day_high() -> None:
