@@ -427,6 +427,24 @@ class MixpadClient:
             payload["error"] = error
         await self.async_command(cmd="ha.action_result", **payload)
 
+    async def async_notify(
+        self,
+        *,
+        title: str = "",
+        message: str,
+        severity: str = "normal",
+        show_popup: bool | None = None,
+    ) -> None:
+        """Send a volatile notification to the device over the WebSocket link."""
+        payload: dict[str, Any] = {
+            "title": title,
+            "message": message,
+            "severity": severity,
+        }
+        if show_popup is not None:
+            payload["show_popup"] = show_popup
+        await self.async_command(cmd="ha.notify", **payload)
+
     async def async_media(self, **params: Any) -> Any:
         return await self.async_command(cmd="media", **params)
 

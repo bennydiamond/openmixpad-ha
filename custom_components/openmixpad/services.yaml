@@ -1,0 +1,38 @@
+notify:
+  name: Send notification
+  description: Send a volatile notification to one or more OpenMixPad devices.
+  target:
+    device:
+      integration: openmixpad
+  fields:
+    title:
+      name: Title
+      description: Optional notification title.
+      example: "Front Door"
+      selector:
+        text:
+    message:
+      name: Message
+      description: Notification message body.
+      required: true
+      example: "Motion detected at the front door."
+      selector:
+        text:
+    severity:
+      name: Severity
+      description: Priority tier (`critical`, `normal`, or `silent`). Critical forces a foreground popup.
+      default: normal
+      selector:
+        select:
+          options:
+            - label: Normal
+              value: normal
+            - label: Critical
+              value: critical
+            - label: Silent
+              value: silent
+    show_popup:
+      name: Show popup
+      description: Open an overlaid popup on arrival (always forced on for critical).
+      selector:
+        boolean:

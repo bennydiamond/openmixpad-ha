@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 
 import aiohttp
-from homeassistant.config_entries import ConfigEntry
+import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
-from homeassistant.helpers import instance_id
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import instance_id, service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import MixpadAssociationError, MixpadClient, MixpadError, ssl_for_fingerprint
@@ -18,6 +20,7 @@ from .const import (
     CONF_CONTROLLABLE_ENTITIES,
     CONF_EXPOSED_ENTITIES,
     CONF_HA_TOKEN,
+    DOMAIN,
     FIRST_STATE_TIMEOUT,
 )
 from .entity import dimmer_mode
@@ -40,6 +43,38 @@ PLATFORMS = [
 _LOGGER = logging.getLogger(__name__)
 
 type MixpadConfigEntry = ConfigEntry[MixpadClient]
+
+_NOTIFY_SCHEMA = cv.make_entity_service_schema(
+    {
+        vol.Optional("title", default=""): cv.string,
+        vol.Required("message"): cv.string,
+        vol.Optional("severity", default="normal"): vol.In(["critical", "normal", "silent"]),
+        vol.Optional("show_popup"): cv.boolean,
+    }
+)
+
+
+def _register_services(hass: HomeAssistant) -> None:
+    if hass.services.has_service(DOMAIN, "notify"):
+        return
+
+    async def _handle_notify(call: ServiceCall) -> None:
+        has_target = any(k in call.data for k in ("device_id", "area_id", "entity_id", "floor_id", "label_id"))
+        target_ids = await service.async_extract_config_entry_ids(call) if has_target else None
+        entries = [
+            entry
+            for entry in hass.config_entries.async_entries(DOMAIN)
+            if entry.state is ConfigEntryState.LOADED and (target_ids is None or entry.entry_id in target_ids)
+        ]
+        for entry in entries:
+            await entry.runtime_data.async_notify(
+                title=call.data.get("title", ""),
+                message=call.data["message"],
+                severity=call.data.get("severity", "normal"),
+                show_popup=call.data.get("show_popup"),
+            )
+
+    hass.services.async_register(DOMAIN, "notify", _handle_notify, schema=_NOTIFY_SCHEMA)
 
 
 def auth_from(data: dict) -> dict[str, str] | None:
@@ -98,6 +133,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     entry.async_on_unload(client.async_stop)
+    _register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Which entities exist depends on the mode (see entity.DIMMER_ONLY_KEYS) and on the settings the firmware has
