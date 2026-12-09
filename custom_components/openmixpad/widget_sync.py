@@ -1344,6 +1344,15 @@ def serialize_entity_state(
             cleaned["temp_low"] = lo
         if forecast_list:
             cleaned["forecast"] = forecast_list
+            if words is not None:
+                conds = [
+                    item["condition"]
+                    for item in forecast_list
+                    if isinstance(item.get("condition"), str) and item["condition"]
+                ]
+                cond_labels = words.state_words_for(st, language, conds)
+                if cond_labels:
+                    cleaned["condition_labels"] = cond_labels
     elif controllable and st.entity_id.startswith("siren."):
         tones = _siren_tones(attrs.get("available_tones"))
         if tones:

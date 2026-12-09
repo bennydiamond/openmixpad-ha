@@ -104,6 +104,24 @@ class StateWords:
                 return word
         return table.get(f"component.{domain}.entity_component._.state.{state}") or ""
 
+    def state_words_for(self, st: State, language: str, states: Iterable[str]) -> dict[str, str]:
+        """The words Home Assistant has for a set of states on `st`, in `language`."""
+        if not wants_words(language):
+            return {}
+        table = self._tables.get(language)
+        if not table:
+            return {}
+        domain = st.entity_id.split(".", 1)[0]
+        device_class = str(st.attributes.get("device_class") or "")
+        out: dict[str, str] = {}
+        for state in states:
+            if not isinstance(state, str) or not state or state in ("unavailable", "unknown") or state in out:
+                continue
+            word = self._state_word(table, st.entity_id, domain, device_class, state)
+            if word:
+                out[state] = word
+        return out
+
     def attribute_words_for(self, st: State, language: str, attribute: str, values: Iterable[str]) -> dict[str, str]:
         """The words Home Assistant has for an attribute's values, in `language` (entity translation then domain)."""
         if not wants_words(language):
