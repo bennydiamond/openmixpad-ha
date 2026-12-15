@@ -1,0 +1,44 @@
+notify:
+  name: Send notification
+  description: Send a volatile notification to one or more OpenMixPad devices.
+  fields:
+    device_id:
+      name: OpenMixPad devices
+      description: One or more OpenMixPad devices to notify (leave empty to notify all).
+      selector:
+        device:
+          integration: openmixpad
+          multiple: true
+    title:
+      name: Title
+      description: Optional notification title.
+      example: "Front Door"
+      selector:
+        text:
+    message:
+      name: Message
+      description: Notification message body.
+      required: true
+      example: "Motion detected at the front door."
+      selector:
+        text:
+    severity:
+      name: Severity
+      description: "`critical` (popup, top tier), `normal` (popup, standard tier), `background` (drawer-only, standard tier), or `silent` (drawer-only, lowest tier)."
+      default: normal
+      selector:
+        select:
+          options:
+            - label: Critical (popup, top tier)
+              value: critical
+            - label: Normal (popup)
+              value: normal
+            - label: Background (drawer-only)
+              value: background
+            - label: Silent (drawer-only, lowest tier)
+              value: silent
+    color:
+      name: Accent color
+      description: Optional accent color for the notification popup and drawer row (defaults to severity color).
+      selector:
+        color_rgb:
