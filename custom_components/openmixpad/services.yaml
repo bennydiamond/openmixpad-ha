@@ -1,10 +1,14 @@
 notify:
   name: Send notification
   description: Send a volatile notification to one or more OpenMixPad devices.
-  target:
-    device:
-      integration: openmixpad
   fields:
+    device_id:
+      name: OpenMixPad devices
+      description: One or more OpenMixPad devices to notify (leave empty to notify all).
+      selector:
+        device:
+          integration: openmixpad
+          multiple: true
     title:
       name: Title
       description: Optional notification title.
@@ -20,19 +24,21 @@ notify:
         text:
     severity:
       name: Severity
-      description: Priority tier (`critical`, `normal`, or `silent`). Critical forces a foreground popup.
+      description: "`critical` (popup, top tier), `normal` (popup, standard tier), `background` (drawer-only, standard tier), or `silent` (drawer-only, lowest tier)."
       default: normal
       selector:
         select:
           options:
-            - label: Normal
-              value: normal
-            - label: Critical
+            - label: Critical (popup, top tier)
               value: critical
-            - label: Silent
+            - label: Normal (popup)
+              value: normal
+            - label: Background (drawer-only)
+              value: background
+            - label: Silent (drawer-only, lowest tier)
               value: silent
-    show_popup:
-      name: Show popup
-      description: Open an overlaid popup on arrival (always forced on for critical).
+    color:
+      name: Accent color
+      description: Optional accent color for the notification popup and drawer row (defaults to severity color).
       selector:
-        boolean:
+        color_rgb:

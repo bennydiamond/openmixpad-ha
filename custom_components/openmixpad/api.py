@@ -433,7 +433,7 @@ class MixpadClient:
         title: str = "",
         message: str,
         severity: str = "normal",
-        show_popup: bool | None = None,
+        color: str | None = None,
     ) -> None:
         """Send a volatile notification to the device over the WebSocket link."""
         payload: dict[str, Any] = {
@@ -441,8 +441,8 @@ class MixpadClient:
             "message": message,
             "severity": severity,
         }
-        if show_popup is not None:
-            payload["show_popup"] = show_popup
+        if color:
+            payload["color"] = color
         await self.async_command(cmd="ha.notify", **payload)
 
     async def async_media(self, **params: Any) -> Any:

@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import instance_id, service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -44,12 +44,32 @@ _LOGGER = logging.getLogger(__name__)
 
 type MixpadConfigEntry = ConfigEntry[MixpadClient]
 
-_NOTIFY_SCHEMA = cv.make_entity_service_schema(
+
+def _normalize_notify_color(value: object) -> str | None:
+    """Normalize an RGB list/tuple or #RRGGBB string to '#RRGGBB'."""
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)) and len(value) == 3:
+        r, g, b = (max(0, min(255, int(c))) for c in value)
+        return f"#{r:02x}{g:02x}{b:02x}"
+    if isinstance(value, str):
+        s = value.strip().lower()
+        if len(s) == 7 and s.startswith("#") and all(c in "0123456789abcdef" for c in s[1:]):
+            return s
+    raise vol.Invalid("color must be an [R, G, B] list or #RRGGBB hex string")
+
+
+_NOTIFY_SCHEMA = vol.Schema(
     {
+        vol.Optional("device_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("area_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
+        vol.Optional("floor_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("label_id"): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional("title", default=""): cv.string,
         vol.Required("message"): cv.string,
-        vol.Optional("severity", default="normal"): vol.In(["critical", "normal", "silent"]),
-        vol.Optional("show_popup"): cv.boolean,
+        vol.Optional("severity", default="normal"): vol.In(["critical", "normal", "background", "silent"]),
+        vol.Optional("color"): _normalize_notify_color,
     }
 )
 
@@ -67,12 +87,18 @@ def _register_services(hass: HomeAssistant) -> None:
             if entry.state is ConfigEntryState.LOADED and (target_ids is None or entry.entry_id in target_ids)
         ]
         for entry in entries:
-            await entry.runtime_data.async_notify(
-                title=call.data.get("title", ""),
-                message=call.data["message"],
-                severity=call.data.get("severity", "normal"),
-                show_popup=call.data.get("show_popup"),
-            )
+            try:
+                await entry.runtime_data.async_notify(
+                    title=call.data.get("title", ""),
+                    message=call.data["message"],
+                    severity=call.data.get("severity", "normal"),
+                    color=call.data.get("color"),
+                )
+            except MixpadError as err:
+                msg = str(err)
+                if "unknown command" in msg:
+                    msg = f"{msg} (device firmware may need an update)"
+                raise HomeAssistantError(f"{entry.title}: {msg}") from err
 
     hass.services.async_register(DOMAIN, "notify", _handle_notify, schema=_NOTIFY_SCHEMA)
 
