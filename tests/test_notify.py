@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
@@ -186,3 +187,40 @@ async def test_notify_phase3a_actions_forwarded(hass: HomeAssistant, device: Fak
     assert ev_state.attributes["event_type"] == "action"
     assert ev_state.attributes["action"] == "lock"
     assert ev_state.attributes["tag"] == "door_1"
+
+
+async def test_notify_phase3c_action_entity_id(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """Phase 3c: openmixpad.notify validates and forwards optional entity_id on actions."""
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {
+            "title": "Front Door",
+            "message": "Motion detected",
+            "actions": [
+                {"id": "view", "title": "View", "entity_id": "camera.front_door"},
+                {"id": "ignore", "title": "Ignore"},
+            ],
+        },
+        blocking=True,
+    )
+    assert len(device.ha_notifies) == 1
+    assert device.ha_notifies[0]["actions"] == [
+        {"id": "view", "title": "View", "entity_id": "camera.front_door"},
+        {"id": "ignore", "title": "Ignore"},
+    ]
+
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "notify",
+            {
+                "message": "Bad entity",
+                "actions": [{"id": "bad", "title": "Bad", "entity_id": "not_an_entity"}],
+            },
+            blocking=True,
+        )

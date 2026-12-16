@@ -61,7 +61,7 @@ def _normalize_notify_color(value: object) -> str | None:
 
 
 def _normalize_notify_actions(value: object) -> list[dict[str, str]]:
-    """Validate and normalize a list of notification action dicts ({id, title})."""
+    """Validate and normalize a list of notification action dicts ({id, title, entity_id?})."""
     if value is None:
         return []
     if not isinstance(value, list):
@@ -74,7 +74,11 @@ def _normalize_notify_actions(value: object) -> list[dict[str, str]]:
         title = str(item.get("title", "")).strip()
         if not aid or not title:
             raise vol.Invalid("each action requires non-empty id and title")
-        out.append({"id": aid, "title": title})
+        entry: dict[str, str] = {"id": aid, "title": title}
+        raw_eid = item.get("entity_id")
+        if raw_eid is not None and str(raw_eid).strip():
+            entry["entity_id"] = cv.entity_id(str(raw_eid).strip())
+        out.append(entry)
     return out
 
 

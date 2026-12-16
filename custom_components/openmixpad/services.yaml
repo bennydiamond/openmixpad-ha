@@ -58,7 +58,7 @@ notify:
           unit_of_measurement: s
     actions:
       name: Actions
-      description: "Optional list of action buttons, each with `id` and `title` (e.g. `- id: unlock\\n  title: Unlock`)."
+      description: "Optional list of action buttons, each with `id`, `title`, and optional `entity_id` deep link (e.g. `- id: view\\n  title: View\\n  entity_id: camera.front_door`)."
       selector:
         object:
 
