@@ -133,6 +133,7 @@ class MixpadClient:
         self.on_stream_request: Callable[[str], None] | None = None
         # Called with an action payload dict when an interactive widget sends ha_action.
         self.on_action_request: Callable[[dict[str, Any]], None] | None = None
+        self.on_notification_action: Callable[[dict[str, Any]], None] | None = None
         self.on_token_received: Callable[[str], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
@@ -343,6 +344,10 @@ class MixpadClient:
             if self.on_action_request and isinstance(data, dict):
                 self.on_action_request(data)
             return
+        if kind == "ha_notification_action":
+            if self.on_notification_action and isinstance(data, dict):
+                self.on_notification_action(data)
+            return
         if not isinstance(data, dict):
             return
         if kind == "state":
@@ -363,6 +368,8 @@ class MixpadClient:
                 # the last one and must never fire again.
                 for listener in list(self._button_listeners):
                     listener(gesture, int(data.get("last_duration_ms") or 0))
+        elif kind == "notifications":
+            self.state["notifications"] = data
         elif kind == "config":
             ns, settings = data.get("namespace"), data.get("settings")
             if ns and isinstance(settings, dict):
@@ -434,6 +441,8 @@ class MixpadClient:
         message: str,
         severity: str = "normal",
         color: str | None = None,
+        tag: str = "",
+        ttl: int | None = None,
     ) -> None:
         """Send a volatile notification to the device over the WebSocket link."""
         payload: dict[str, Any] = {
@@ -443,7 +452,18 @@ class MixpadClient:
         }
         if color:
             payload["color"] = color
+        if tag:
+            payload["tag"] = tag
+        if ttl is not None and ttl > 0:
+            payload["ttl"] = ttl
         await self.async_command(cmd="ha.notify", **payload)
+
+    async def async_clear_notification(self, *, tag: str = "") -> None:
+        """Clear volatile notifications matching tag (or all when tag is empty)."""
+        payload: dict[str, Any] = {}
+        if tag:
+            payload["tag"] = tag
+        await self.async_command(cmd="ha.notify_clear", **payload)
 
     async def async_media(self, **params: Any) -> Any:
         return await self.async_command(cmd="media", **params)

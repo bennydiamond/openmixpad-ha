@@ -11,6 +11,7 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNA
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import instance_id, service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -70,37 +71,75 @@ _NOTIFY_SCHEMA = vol.Schema(
         vol.Required("message"): cv.string,
         vol.Optional("severity", default="normal"): vol.In(["critical", "normal", "background", "silent"]),
         vol.Optional("color"): _normalize_notify_color,
+        vol.Optional("tag", default=""): cv.string,
+        vol.Optional("ttl"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+    }
+)
+
+_CLEAR_NOTIFY_SCHEMA = vol.Schema(
+    {
+        vol.Optional("device_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("area_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
+        vol.Optional("floor_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("label_id"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("tag", default=""): cv.string,
     }
 )
 
 
+def _target_entries(hass: HomeAssistant, call: ServiceCall) -> list[MixpadConfigEntry]:
+    return [entry for entry in hass.config_entries.async_entries(DOMAIN) if entry.state is ConfigEntryState.LOADED]
+
+
 def _register_services(hass: HomeAssistant) -> None:
-    if hass.services.has_service(DOMAIN, "notify"):
-        return
+    if not hass.services.has_service(DOMAIN, "notify"):
 
-    async def _handle_notify(call: ServiceCall) -> None:
-        has_target = any(k in call.data for k in ("device_id", "area_id", "entity_id", "floor_id", "label_id"))
-        target_ids = await service.async_extract_config_entry_ids(call) if has_target else None
-        entries = [
-            entry
-            for entry in hass.config_entries.async_entries(DOMAIN)
-            if entry.state is ConfigEntryState.LOADED and (target_ids is None or entry.entry_id in target_ids)
-        ]
-        for entry in entries:
-            try:
-                await entry.runtime_data.async_notify(
-                    title=call.data.get("title", ""),
-                    message=call.data["message"],
-                    severity=call.data.get("severity", "normal"),
-                    color=call.data.get("color"),
-                )
-            except MixpadError as err:
-                msg = str(err)
-                if "unknown command" in msg:
-                    msg = f"{msg} (device firmware may need an update)"
-                raise HomeAssistantError(f"{entry.title}: {msg}") from err
+        async def _handle_notify(call: ServiceCall) -> None:
+            has_target = any(k in call.data for k in ("device_id", "area_id", "entity_id", "floor_id", "label_id"))
+            target_ids = await service.async_extract_config_entry_ids(call) if has_target else None
+            entries = [
+                entry for entry in _target_entries(hass, call) if target_ids is None or entry.entry_id in target_ids
+            ]
+            for entry in entries:
+                try:
+                    await entry.runtime_data.async_notify(
+                        title=call.data.get("title", ""),
+                        message=call.data["message"],
+                        severity=call.data.get("severity", "normal"),
+                        color=call.data.get("color"),
+                        tag=call.data.get("tag", "").strip(),
+                        ttl=call.data.get("ttl"),
+                    )
+                except MixpadError as err:
+                    msg = str(err)
+                    if "unknown command" in msg:
+                        msg = f"{msg} (device firmware may need an update)"
+                    raise HomeAssistantError(f"{entry.title}: {msg}") from err
 
-    hass.services.async_register(DOMAIN, "notify", _handle_notify, schema=_NOTIFY_SCHEMA)
+        hass.services.async_register(DOMAIN, "notify", _handle_notify, schema=_NOTIFY_SCHEMA)
+
+    if not hass.services.has_service(DOMAIN, "clear_notification"):
+
+        async def _handle_clear_notification(call: ServiceCall) -> None:
+            has_target = any(k in call.data for k in ("device_id", "area_id", "entity_id", "floor_id", "label_id"))
+            target_ids = await service.async_extract_config_entry_ids(call) if has_target else None
+            entries = [
+                entry for entry in _target_entries(hass, call) if target_ids is None or entry.entry_id in target_ids
+            ]
+            tag = call.data.get("tag", "").strip()
+            for entry in entries:
+                try:
+                    await entry.runtime_data.async_clear_notification(tag=tag)
+                except MixpadError as err:
+                    msg = str(err)
+                    if "unknown command" in msg:
+                        msg = f"{msg} (device firmware may need an update)"
+                    raise HomeAssistantError(f"{entry.title}: {msg}") from err
+
+        hass.services.async_register(
+            DOMAIN, "clear_notification", _handle_clear_notification, schema=_CLEAR_NOTIFY_SCHEMA
+        )
 
 
 def auth_from(data: dict) -> dict[str, str] | None:
@@ -142,6 +181,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
 
     # "Remove association" in the device's web console: Home Assistant deletes the device, which tells it back.
     client.on_dissociate_request = lambda: hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
+
+    def _on_notification_action(payload: dict) -> None:
+        devs = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        hass.bus.async_fire(
+            "openmixpad_notification_action",
+            {
+                "device_id": devs[0].id if devs else "",
+                "tag": payload.get("tag", ""),
+                "action": payload.get("action", ""),
+                "severity": payload.get("severity", ""),
+            },
+        )
+
+    client.on_notification_action = _on_notification_action
     widget_sync = WidgetEntitySync(
         hass,
         client,

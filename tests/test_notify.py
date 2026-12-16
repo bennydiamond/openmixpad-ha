@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -92,3 +94,59 @@ async def test_notify_service_surfaces_device_error(
             {"message": "Hello"},
             blocking=True,
         )
+
+
+async def test_notify_phase2_tag_ack_ttl_clear_and_events(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """Phase 2: tag/acknowledgeable/ttl, clear_notification, state sensors, and action events."""
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {
+            "title": "Smoke",
+            "message": "Kitchen",
+            "severity": "critical",
+            "tag": "smoke_1",
+            "ttl": 120,
+        },
+        blocking=True,
+    )
+    assert len(device.ha_notifies) == 1
+    assert device.ha_notifies[0]["tag"] == "smoke_1"
+    assert device.ha_notifies[0]["ttl"] == 120
+
+    await hass.services.async_call(
+        DOMAIN,
+        "clear_notification",
+        {"tag": "smoke_1"},
+        blocking=True,
+    )
+    assert len(device.ha_notify_clears) == 1
+    assert device.ha_notify_clears[0]["tag"] == "smoke_1"
+
+    events = []
+    hass.bus.async_listen("openmixpad_notification_action", lambda e: events.append(e.data))
+    await device.push("ha_notification_action", {"tag": "smoke_1", "action": "ack", "severity": "critical"})
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+        await hass.async_block_till_done()
+        if events:
+            break
+    assert len(events) == 1
+    assert events[0]["device_id"] != ""
+    assert events[0]["tag"] == "smoke_1"
+    assert events[0]["action"] == "ack"
+    assert events[0]["severity"] == "critical"
+
+    await device.push("notifications", {"active": 2, "critical": 1})
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+        await hass.async_block_till_done()
+        if "notifications" in entry.runtime_data.state:
+            break
+    assert entry.runtime_data.state["notifications"] == {"active": 2, "critical": 1}
+    assert hass.states.get("sensor.kitchen_active_notifications").state == "2"
+    assert hass.states.get("sensor.kitchen_critical_notifications").state == "1"
