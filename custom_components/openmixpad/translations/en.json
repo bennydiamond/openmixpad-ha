@@ -180,6 +180,24 @@
       },
       "critical_notifications": {
         "name": "Critical notifications"
+      },
+      "free_memory": {
+        "name": "Free memory"
+      },
+      "userdata_free_space": {
+        "name": "Userdata free space"
+      },
+      "cpu_usage": {
+        "name": "CPU usage"
+      },
+      "load_avg_1m": {
+        "name": "CPU Load (1m)"
+      },
+      "load_avg_5m": {
+        "name": "CPU Load (5m)"
+      },
+      "load_avg_15m": {
+        "name": "CPU Load (15m)"
       }
     },
     "event": {

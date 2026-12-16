@@ -47,7 +47,15 @@ STATE: dict[str, Any] = {
         },
         "ambient_light": {"illuminance_lux": 37.8},
         "thermal": {"soc_temp_c": 49.6},
-        "system": {"wifi_rssi_dbm": -53},
+        "system": {
+            "wifi_rssi_dbm": -53,
+            "mem_avail_mb": 256,
+            "disk_avail_mb": 1024,
+            "cpu_usage_pct": 12.5,
+            "load_avg_1m": 0.42,
+            "load_avg_5m": 0.35,
+            "load_avg_15m": 0.28,
+        },
         "mic_hardware_muted": False,
     },
     "config": {
