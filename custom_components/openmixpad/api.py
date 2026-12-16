@@ -134,6 +134,7 @@ class MixpadClient:
         # Called with an action payload dict when an interactive widget sends ha_action.
         self.on_action_request: Callable[[dict[str, Any]], None] | None = None
         self.on_notification_action: Callable[[dict[str, Any]], None] | None = None
+        self._notification_listeners: list[Callable[[dict[str, Any]], None]] = []
         self.on_token_received: Callable[[str], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
@@ -230,6 +231,11 @@ class MixpadClient:
         """Call listener(gesture, duration_ms) for every gesture the device reports, as it happens."""
         self._button_listeners.append(listener)
         return lambda: self._button_listeners.remove(listener)
+
+    def add_notification_listener(self, listener: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
+        """Call listener(payload) for every notification action or dismissal."""
+        self._notification_listeners.append(listener)
+        return lambda: self._notification_listeners.remove(listener)
 
     def _notify(self) -> None:
         for listener in list(self._listeners):
@@ -345,8 +351,11 @@ class MixpadClient:
                 self.on_action_request(data)
             return
         if kind == "ha_notification_action":
-            if self.on_notification_action and isinstance(data, dict):
-                self.on_notification_action(data)
+            if isinstance(data, dict):
+                if self.on_notification_action:
+                    self.on_notification_action(data)
+                for listener in list(self._notification_listeners):
+                    listener(data)
             return
         if not isinstance(data, dict):
             return
@@ -443,6 +452,7 @@ class MixpadClient:
         color: str | None = None,
         tag: str = "",
         ttl: int | None = None,
+        actions: list[dict[str, str]] | None = None,
     ) -> None:
         """Send a volatile notification to the device over the WebSocket link."""
         payload: dict[str, Any] = {
@@ -456,6 +466,8 @@ class MixpadClient:
             payload["tag"] = tag
         if ttl is not None and ttl > 0:
             payload["ttl"] = ttl
+        if actions:
+            payload["actions"] = actions
         await self.async_command(cmd="ha.notify", **payload)
 
     async def async_clear_notification(self, *, tag: str = "") -> None:

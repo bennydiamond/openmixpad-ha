@@ -60,6 +60,24 @@ def _normalize_notify_color(value: object) -> str | None:
     raise vol.Invalid("color must be an [R, G, B] list or #RRGGBB hex string")
 
 
+def _normalize_notify_actions(value: object) -> list[dict[str, str]]:
+    """Validate and normalize a list of notification action dicts ({id, title})."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise vol.Invalid("actions must be a list of {id, title} objects")
+    out: list[dict[str, str]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise vol.Invalid("each action must be a {id, title} object")
+        aid = str(item.get("id", "")).strip()
+        title = str(item.get("title", "")).strip()
+        if not aid or not title:
+            raise vol.Invalid("each action requires non-empty id and title")
+        out.append({"id": aid, "title": title})
+    return out
+
+
 _NOTIFY_SCHEMA = vol.Schema(
     {
         vol.Optional("device_id"): vol.All(cv.ensure_list, [cv.string]),
@@ -73,6 +91,7 @@ _NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("color"): _normalize_notify_color,
         vol.Optional("tag", default=""): cv.string,
         vol.Optional("ttl"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Optional("actions"): _normalize_notify_actions,
     }
 )
 
@@ -110,6 +129,7 @@ def _register_services(hass: HomeAssistant) -> None:
                         color=call.data.get("color"),
                         tag=call.data.get("tag", "").strip(),
                         ttl=call.data.get("ttl"),
+                        actions=call.data.get("actions"),
                     )
                 except MixpadError as err:
                     msg = str(err)

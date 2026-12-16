@@ -196,6 +196,17 @@
             }
           }
         }
+      },
+      "notification": {
+        "name": "Notification",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "action": "Action",
+              "dismiss": "Dismiss"
+            }
+          }
+        }
       }
     }
   }
