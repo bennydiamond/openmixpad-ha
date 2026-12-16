@@ -56,6 +56,11 @@ notify:
           min: 1
           max: 86400
           unit_of_measurement: s
+    actions:
+      name: Actions
+      description: "Optional list of action buttons, each with `id` and `title` (e.g. `- id: unlock\\n  title: Unlock`)."
+      selector:
+        object:
 
 clear_notification:
   name: Clear notifications

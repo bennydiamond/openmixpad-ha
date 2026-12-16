@@ -150,3 +150,39 @@ async def test_notify_phase2_tag_ack_ttl_clear_and_events(hass: HomeAssistant, d
     assert entry.runtime_data.state["notifications"] == {"active": 2, "critical": 1}
     assert hass.states.get("sensor.kitchen_active_notifications").state == "2"
     assert hass.states.get("sensor.kitchen_critical_notifications").state == "1"
+
+
+async def test_notify_phase3a_actions_forwarded(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """Phase 3a: openmixpad.notify forwards custom actions [{id, title}]."""
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {
+            "title": "Door",
+            "message": "Unlocked",
+            "actions": [{"id": "lock", "title": "Lock"}, {"id": "ignore", "title": "Ignore"}],
+        },
+        blocking=True,
+    )
+    assert len(device.ha_notifies) == 1
+    assert device.ha_notifies[0]["actions"] == [
+        {"id": "lock", "title": "Lock"},
+        {"id": "ignore", "title": "Ignore"},
+    ]
+
+    await device.push("ha_notification_action", {"tag": "door_1", "action": "lock", "severity": "normal"})
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+        await hass.async_block_till_done()
+        ev_state = hass.states.get("event.kitchen_notification")
+        if ev_state is not None and ev_state.attributes.get("event_type") == "action":
+            break
+    ev_state = hass.states.get("event.kitchen_notification")
+    assert ev_state is not None
+    assert ev_state.attributes["event_type"] == "action"
+    assert ev_state.attributes["action"] == "lock"
+    assert ev_state.attributes["tag"] == "door_1"
