@@ -42,3 +42,34 @@ notify:
       description: Optional accent color for the notification popup and drawer row (defaults to severity color).
       selector:
         color_rgb:
+    tag:
+      name: Tag
+      description: Optional tag for in-place replacement or remote clearing.
+      example: "doorbell"
+      selector:
+        text:
+    ttl:
+      name: Time to live (seconds)
+      description: Optional auto-expiry duration in seconds.
+      selector:
+        number:
+          min: 1
+          max: 86400
+          unit_of_measurement: s
+
+clear_notification:
+  name: Clear notifications
+  description: Clear active notifications by tag (or clear all) on one or more OpenMixPad devices.
+  fields:
+    device_id:
+      name: OpenMixPad devices
+      description: One or more OpenMixPad devices to clear (leave empty to clear all).
+      selector:
+        device:
+          integration: openmixpad
+          multiple: true
+    tag:
+      name: Tag
+      description: Optional tag to clear (leave empty to clear all notifications).
+      selector:
+        text:

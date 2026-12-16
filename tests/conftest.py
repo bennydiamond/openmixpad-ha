@@ -92,6 +92,7 @@ class FakeDevice:
         self.hellos: list[str] = []  # the instance ids that said ha.hello
         self.ha_streams: list[dict[str, Any]] = []  # the ha.stream answers to a camera card being tapped
         self.ha_notifies: list[dict[str, Any]] = []
+        self.ha_notify_clears: list[dict[str, Any]] = []
         self.ha_entities_pushes: list[list[dict[str, Any]]] = []
         self.dissociate_calls: list[dict[str, Any]] = []  # POST /api/ha/dissociate bodies
         self.ha_support = True  # False: firmware from before associations existed
@@ -159,6 +160,8 @@ class FakeDevice:
             self.ha_streams.append(cmd)
         elif cmd["cmd"] == "ha.notify":
             self.ha_notifies.append(cmd)
+        elif cmd["cmd"] == "ha.notify_clear":
+            self.ha_notify_clears.append(cmd)
         return {"type": "result", "id": cmd.get("id"), "ok": True, "result": {}}
 
     async def start(self) -> FakeDevice:

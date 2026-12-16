@@ -126,6 +126,24 @@ SENSORS: tuple[MixpadSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     ),
+    MixpadSensorDescription(
+        key="active_notifications",
+        translation_key="active_notifications",
+        group="notifications",
+        field="active",
+        state_class=MEASUREMENT,
+        icon="mdi:bell-badge",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    MixpadSensorDescription(
+        key="critical_notifications",
+        translation_key="critical_notifications",
+        group="notifications",
+        field="critical",
+        state_class=MEASUREMENT,
+        icon="mdi:bell-alert",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
 )
 
 
@@ -178,7 +196,10 @@ class MixpadSensor(MixpadEntity, SensorEntity):
 
     def _raw_value(self) -> Any:
         d = self.entity_description
-        return self.client.state.get("sensors", {}).get(d.group, {}).get(d.field)
+        sensors = self.client.state.get("sensors", {})
+        if d.group in sensors:
+            return sensors[d.group].get(d.field)
+        return self.client.state.get(d.group, {}).get(d.field)
 
     @property
     def native_value(self) -> Any:
