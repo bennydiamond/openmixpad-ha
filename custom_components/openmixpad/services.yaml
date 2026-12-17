@@ -116,6 +116,11 @@ notify:
       default: false
       selector:
         boolean:
+    image:
+      name: Image / Snapshot
+      description: Optional Home Assistant image path (`/api/camera_proxy/...`, `/local/...`, `/media/local/...`) or `camera.*` entity ID.
+      selector:
+        text:
 
 clear_notification:
   name: Clear notifications

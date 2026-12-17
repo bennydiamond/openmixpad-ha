@@ -263,3 +263,32 @@ async def test_notify_phase4_sound_and_wake(hass: HomeAssistant, device: FakeDev
             {"message": "Bad volume", "volume": 120},
             blocking=True,
         )
+
+
+async def test_notify_phase5_image(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """Phase 5: openmixpad.notify forwards image paths and resolves camera.* entity_id."""
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    hass.states.async_set(
+        "camera.front_door",
+        "idle",
+        {"entity_picture": "/api/camera_proxy/camera.front_door?token=abc"},
+    )
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {"title": "Door", "message": "Motion", "image": "camera.front_door"},
+        blocking=True,
+    )
+    assert len(device.ha_notifies) == 1
+    assert device.ha_notifies[0]["image"] == "/api/camera_proxy/camera.front_door?token=abc"
+
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {"message": "Snapshot", "image": "/local/snap.jpg"},
+        blocking=True,
+    )
+    assert device.ha_notifies[1]["image"] == "/local/snap.jpg"

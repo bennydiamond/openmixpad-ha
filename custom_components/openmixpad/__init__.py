@@ -102,6 +102,7 @@ _NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("volume"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
         vol.Optional("wake_screen", default=False): cv.boolean,
         vol.Optional("keep_awake", default=False): cv.boolean,
+        vol.Optional("image", default=""): cv.string,
     }
 )
 
@@ -130,6 +131,14 @@ def _register_services(hass: HomeAssistant) -> None:
             entries = [
                 entry for entry in _target_entries(hass, call) if target_ids is None or entry.entry_id in target_ids
             ]
+            raw_image = call.data.get("image", "").strip()
+            if raw_image.startswith("camera.") and "/" not in raw_image:
+                st = hass.states.get(raw_image)
+                raw_image = (
+                    str(st.attributes.get("entity_picture", "")).strip()
+                    if st is not None
+                    else f"/api/camera_proxy/{raw_image}"
+                ) or f"/api/camera_proxy/{raw_image}"
             for entry in entries:
                 try:
                     await entry.runtime_data.async_notify(
@@ -146,6 +155,7 @@ def _register_services(hass: HomeAssistant) -> None:
                         volume=call.data.get("volume"),
                         wake_screen=bool(call.data.get("wake_screen", False)),
                         keep_awake=bool(call.data.get("keep_awake", False)),
+                        image=raw_image,
                     )
                 except MixpadError as err:
                     msg = str(err)

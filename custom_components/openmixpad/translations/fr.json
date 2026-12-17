@@ -1,0 +1,84 @@
+{
+  "services": {
+    "notify": {
+      "name": "Envoyer une notification",
+      "description": "Afficher une notification contextuelle ou dans le tiroir sur un ou plusieurs appareils OpenMixPad.",
+      "fields": {
+        "device_id": {
+          "name": "Appareils OpenMixPad",
+          "description": "Un ou plusieurs appareils OpenMixPad à notifier."
+        },
+        "title": {
+          "name": "Titre",
+          "description": "Court titre de la notification."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Texte du corps de la notification."
+        },
+        "severity": {
+          "name": "Gravité",
+          "description": "critical (fenêtre prioritaire), normal (fenêtre standard), background (tiroir uniquement, standard) ou silent (tiroir uniquement, priorité minimale)."
+        },
+        "color": {
+          "name": "Couleur d'accentuation",
+          "description": "Couleur d'accentuation optionnelle pour la fenêtre et le tiroir (par défaut selon la gravité)."
+        },
+        "tag": {
+          "name": "Étiquette (tag)",
+          "description": "Étiquette optionnelle pour remplacer une notification existante."
+        },
+        "ttl": {
+          "name": "Durée de vie",
+          "description": "Durée optionnelle avant expiration automatique, en secondes."
+        },
+        "actions": {
+          "name": "Actions",
+          "description": "Liste optionnelle de boutons d'action avec id, title et un entity_id optionnel."
+        },
+        "sound": {
+          "name": "Son / Carillon",
+          "description": "Carillon intégré optionnel (chime, doorbell, alert, alarm, ping), chemin local ou URL audio."
+        },
+        "sound_mode": {
+          "name": "Mode de lecture sonore",
+          "description": "Laisser décoché pour jouer une seule fois. Interval répète toutes les N s depuis le début ; Pause attend N s après la fin."
+        },
+        "sound_interval": {
+          "name": "Intervalle / pause de répétition",
+          "description": "Secondes entre les répétitions lorsque le mode est interval ou pause."
+        },
+        "volume": {
+          "name": "Volume sonore",
+          "description": "Volume optionnel du carillon (0 à 100 %). Les notifications critiques ignorent le mode nuit et utilisent ce volume."
+        },
+        "wake_screen": {
+          "name": "Allumer l'écran",
+          "description": "Allumer / réveiller le rétroéclairage LCD à l'arrivée de la notification."
+        },
+        "keep_awake": {
+          "name": "Maintenir l'écran allumé",
+          "description": "Empêcher la mise en veille de l'écran tant que la notification est au premier plan (relâché si réduite ou fermée)."
+        },
+        "image": {
+          "name": "Image / Instantané",
+          "description": "Chemin d'image Home Assistant optionnel (/api/camera_proxy/..., /local/..., /media/local/...) ou identifiant camera.*."
+        }
+      }
+    },
+    "clear_notification": {
+      "name": "Effacer les notifications",
+      "description": "Effacer les notifications actives par étiquette (ou tout effacer) sur un ou plusieurs appareils OpenMixPad.",
+      "fields": {
+        "device_id": {
+          "name": "Appareils OpenMixPad",
+          "description": "Un ou plusieurs appareils OpenMixPad à effacer (laisser vide pour tous)."
+        },
+        "tag": {
+          "name": "Étiquette (tag)",
+          "description": "Étiquette optionnelle à effacer (laisser vide pour tout effacer)."
+        }
+      }
+    }
+  }
+}

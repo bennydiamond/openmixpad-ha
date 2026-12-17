@@ -459,6 +459,7 @@ class MixpadClient:
         volume: int | None = None,
         wake_screen: bool = False,
         keep_awake: bool = False,
+        image: str = "",
     ) -> None:
         """Send a volatile notification to the device over the WebSocket link."""
         payload: dict[str, Any] = {
@@ -485,6 +486,8 @@ class MixpadClient:
             payload["wake_screen"] = True
         if keep_awake:
             payload["keep_awake"] = True
+        if image:
+            payload["image"] = image
         await self.async_command(cmd="ha.notify", **payload)
 
     async def async_clear_notification(self, *, tag: str = "") -> None:
