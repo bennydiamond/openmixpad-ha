@@ -227,5 +227,87 @@
         }
       }
     }
+  },
+  "services": {
+    "notify": {
+      "name": "Send notification",
+      "description": "Display a volatile notification popup or drawer item on one or more OpenMixPad devices.",
+      "fields": {
+        "device_id": {
+          "name": "OpenMixPad devices",
+          "description": "One or more OpenMixPad devices to notify."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Short notification title."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Notification body text."
+        },
+        "severity": {
+          "name": "Severity",
+          "description": "critical (popup, top tier), normal (popup, standard tier), background (drawer-only, standard tier), or silent (drawer-only, lowest tier)."
+        },
+        "color": {
+          "name": "Accent color",
+          "description": "Optional accent color for the notification popup and drawer row (defaults to severity color)."
+        },
+        "tag": {
+          "name": "Tag",
+          "description": "Optional tag to replace an existing notification in-place."
+        },
+        "ttl": {
+          "name": "Time to live",
+          "description": "Optional auto-expiry duration in seconds."
+        },
+        "actions": {
+          "name": "Actions",
+          "description": "Optional list of action buttons, each with id, title, and optional entity_id deep link."
+        },
+        "sound": {
+          "name": "Sound / Chime",
+          "description": "Optional built-in chime (chime, doorbell, alert, alarm, ping) or local path / audio URL."
+        },
+        "sound_mode": {
+          "name": "Sound playback mode",
+          "description": "Leave unchecked to play once. Interval repeats every N s from start; Pause waits N s after playback finishes."
+        },
+        "sound_interval": {
+          "name": "Repeat interval / pause",
+          "description": "Seconds between repeats when Sound playback mode is interval or pause."
+        },
+        "volume": {
+          "name": "Sound volume",
+          "description": "Optional chime volume (0-100%). Critical notifications override night mode and play at this volume."
+        },
+        "wake_screen": {
+          "name": "Wake screen",
+          "description": "Turn on / wake the LCD backlight when the notification arrives."
+        },
+        "keep_awake": {
+          "name": "Keep screen awake",
+          "description": "Prevent display sleep while this notification popup is in the foreground (released on minimize or dismiss)."
+        },
+        "image": {
+          "name": "Image / Snapshot",
+          "description": "Optional Home Assistant image path (/api/camera_proxy/..., /local/..., /media/local/...) or camera.* entity ID."
+        }
+      }
+    },
+    "clear_notification": {
+      "name": "Clear notifications",
+      "description": "Clear active notifications by tag (or clear all) on one or more OpenMixPad devices.",
+      "fields": {
+        "device_id": {
+          "name": "OpenMixPad devices",
+          "description": "One or more OpenMixPad devices to clear (leave empty to clear all)."
+        },
+        "tag": {
+          "name": "Tag",
+          "description": "Optional tag to clear (leave empty to clear all notifications)."
+        }
+      }
+    }
   }
 }
