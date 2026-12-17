@@ -458,6 +458,7 @@ class MixpadClient:
         wake_screen: bool = False,
         keep_awake: bool = False,
         sticky: bool = False,
+        hold_to_confirm: bool = False,
         image: str = "",
     ) -> None:
         """Send a volatile notification to the device over the WebSocket link."""
@@ -484,6 +485,8 @@ class MixpadClient:
             payload["keep_awake"] = True
         if sticky:
             payload["sticky"] = True
+        if hold_to_confirm:
+            payload["hold_to_confirm"] = True
         if image:
             payload["image"] = image
         await self.async_command(cmd="ha.notify", **payload)

@@ -97,6 +97,12 @@ notify:
       default: false
       selector:
         boolean:
+    hold_to_confirm:
+      name: Hold to dismiss
+      description: Require pressing and holding Dismiss on the device to clear the notification.
+      default: false
+      selector:
+        boolean:
     image:
       name: Image / Snapshot
       description: Optional Home Assistant image path (`/api/camera_proxy/...`, `/local/...`, `/media/local/...`) or `camera.*` entity ID.

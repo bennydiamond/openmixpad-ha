@@ -285,6 +285,10 @@
           "name": "Sticky notification",
           "description": "Prevent dismissing on the device (can only be minimized; cleared via clear_notification, tag replacement, or TTL)."
         },
+        "hold_to_confirm": {
+          "name": "Hold to dismiss",
+          "description": "Require pressing and holding Dismiss on the device to clear the notification."
+        },
         "image": {
           "name": "Image / Snapshot",
           "description": "Optional Home Assistant image path (/api/camera_proxy/..., /local/..., /media/local/...) or camera.* entity ID."

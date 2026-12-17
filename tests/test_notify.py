@@ -244,6 +244,7 @@ async def test_notify_phase4_sound_and_wake(hass: HomeAssistant, device: FakeDev
             "wake_screen": True,
             "keep_awake": True,
             "sticky": True,
+            "hold_to_confirm": True,
         },
         blocking=True,
     )
@@ -253,6 +254,7 @@ async def test_notify_phase4_sound_and_wake(hass: HomeAssistant, device: FakeDev
     assert device.ha_notifies[0]["wake_screen"] is True
     assert device.ha_notifies[0]["keep_awake"] is True
     assert device.ha_notifies[0]["sticky"] is True
+    assert device.ha_notifies[0]["hold_to_confirm"] is True
 
     with pytest.raises(vol.Invalid):
         await hass.services.async_call(

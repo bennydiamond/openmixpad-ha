@@ -285,6 +285,10 @@
           "name": "Notification persistante",
           "description": "Empêcher la fermeture sur l'appareil (peut seulement être réduite ; effacée via clear_notification, remplacement de tag ou TTL)."
         },
+        "hold_to_confirm": {
+          "name": "Maintenir pour fermer",
+          "description": "Exiger un appui long sur Fermer sur l'appareil pour effacer la notification."
+        },
         "image": {
           "name": "Image / Instantané",
           "description": "Chemin d'image Home Assistant optionnel (/api/camera_proxy/..., /local/..., /media/local/...) ou identifiant camera.*."

@@ -101,6 +101,7 @@ _NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("wake_screen", default=False): cv.boolean,
         vol.Optional("keep_awake", default=False): cv.boolean,
         vol.Optional("sticky", default=False): cv.boolean,
+        vol.Optional("hold_to_confirm", default=False): cv.boolean,
         vol.Optional("image", default=""): cv.string,
     }
 )
@@ -153,6 +154,7 @@ def _register_services(hass: HomeAssistant) -> None:
                         wake_screen=bool(call.data.get("wake_screen", False)),
                         keep_awake=bool(call.data.get("keep_awake", False)),
                         sticky=bool(call.data.get("sticky", False)),
+                        hold_to_confirm=bool(call.data.get("hold_to_confirm", False)),
                         image=raw_image,
                     )
                 except MixpadError as err:
