@@ -1,4 +1,233 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "OpenMixPad",
+        "description": "L'adresse de l'appareil. Remplissez le mot de passe uniquement si la console web de l'appareil en demande un.",
+        "data": {
+          "host": "Hôte",
+          "port": "Port",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "port": "443 pour HTTPS/WSS (par défaut)."
+        }
+      },
+      "reconfigure": {
+        "title": "Entités en lecture seule (étape 1 sur 2)",
+        "description": "Sélectionnez les entités Home Assistant que cet appareil OpenMixPad peut lire pour les widgets d'affichage uniquement (pour garder la télémétrie légère et séparée du contrôle). Les entités contrôlables sont configurées à l'étape suivante. Ne sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
+        "data": {
+          "exposed_entities": "Entités en lecture seule à exposer"
+        }
+      },
+      "reconfigure_controllable": {
+        "title": "Entités contrôlables (étape 2 sur 2)",
+        "description": "Sélectionnez les entités Home Assistant actionnables que cet appareil OpenMixPad est autorisé à contrôler. Seules les entités sélectionnées ici peuvent recevoir des commandes depuis l'interrupteur mural.",
+        "data": {
+          "controllable_entities": "Entités contrôlables"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre un appareil OpenMixPad à cette adresse.",
+      "invalid_auth": "L'appareil a rejeté le nom d'utilisateur ou le mot de passe."
+    },
+    "abort": {
+      "already_configured": "Cet appareil OpenMixPad est déjà configuré.",
+      "associated_elsewhere": "Cet appareil est associé à un autre Home Assistant ({instance}). Supprimez d'abord l'association dans la console web de l'appareil (onglet Home Assistant).",
+      "reconfigure_successful": "Les entités exposées à cet appareil OpenMixPad ont été mises à jour."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Entités en lecture seule (étape 1 sur 2)",
+        "description": "Sélectionnez les entités Home Assistant que cet appareil OpenMixPad peut lire pour les widgets d'affichage uniquement (pour garder la télémétrie légère et séparée du contrôle). Les entités contrôlables sont configurées à l'étape suivante. Ne sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
+        "data": {
+          "exposed_entities": "Entités en lecture seule à exposer"
+        }
+      },
+      "controllable": {
+        "title": "Entités contrôlables (étape 2 sur 2)",
+        "description": "Sélectionnez les entités Home Assistant actionnables que cet appareil OpenMixPad est autorisé à contrôler. Seules les entités sélectionnées ici peuvent recevoir des commandes depuis l'interrupteur mural.",
+        "data": {
+          "controllable_entities": "Entités contrôlables"
+        }
+      }
+    }
+  },
+  "entity": {
+    "light": {
+      "display": {
+        "name": "Rétroéclairage de l'écran"
+      }
+    },
+    "button": {
+      "wake_screen": {
+        "name": "Allumer l'écran"
+      }
+    },
+    "binary_sensor": {
+      "button_pressed": {
+        "name": "Bouton appuyé"
+      },
+      "mic_muted": {
+        "name": "Microphone coupé"
+      },
+      "relay": {
+        "name": "Relais"
+      },
+      "fault": {
+        "name": "Défaut"
+      }
+    },
+    "number": {
+      "fade_on": {
+        "name": "Durée d'allumage"
+      },
+      "fade_out": {
+        "name": "Durée d'extinction"
+      },
+      "min_on": {
+        "name": "Niveau minimum"
+      },
+      "double_press_brightness": {
+        "name": "Luminosité au double appui"
+      },
+      "click_timeout": {
+        "name": "Fenêtre multi-clic"
+      },
+      "hold_threshold": {
+        "name": "Durée de maintien"
+      },
+      "night_brightness": {
+        "name": "Luminosité mode nuit"
+      },
+      "night_sleep_timeout": {
+        "name": "Délai d'extinction mode nuit"
+      },
+      "auto_home_timeout": {
+        "name": "Délai de retour automatique"
+      }
+    },
+    "select": {
+      "curve": {
+        "name": "Courbe de gradation",
+        "state": {
+          "led_cutin": "Seuil LED",
+          "logarithmic": "Logarithmique",
+          "linear": "Linéaire",
+          "incandescent": "Incandescent",
+          "high_thresh": "Seuil haut",
+          "scurve": "Courbe en S"
+        }
+      },
+      "power_on": {
+        "name": "Après coupure de courant",
+        "state": {
+          "restore": "Rétablir",
+          "on": "Allumé",
+          "off": "Éteint"
+        }
+      },
+      "lcd_page": {
+        "name": "Page LCD"
+      }
+    },
+    "switch": {
+      "night_mode": {
+        "name": "Activer le mode nuit LCD"
+      },
+      "auto_brightness": {
+        "name": "Luminosité automatique"
+      },
+      "night_screen_off": {
+        "name": "Éteindre l'écran en mode nuit"
+      },
+      "night_wake_on_button": {
+        "name": "Allumer l'écran sur appui en mode nuit"
+      },
+      "auto_home": {
+        "name": "Retour automatique à l'accueil"
+      },
+      "bluetooth_proxy": {
+        "name": "Proxy Bluetooth"
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Début du mode nuit"
+      },
+      "night_end": {
+        "name": "Fin du mode nuit"
+      }
+    },
+    "sensor": {
+      "energy_today": {
+        "name": "Énergie du jour"
+      },
+      "energy_total": {
+        "name": "Énergie totale"
+      },
+      "conduction": {
+        "name": "Conduction"
+      },
+      "soc_temperature": {
+        "name": "Température du processeur"
+      },
+      "active_notifications": {
+        "name": "Notifications actives"
+      },
+      "critical_notifications": {
+        "name": "Notifications critiques"
+      },
+      "free_memory": {
+        "name": "Mémoire libre"
+      },
+      "userdata_free_space": {
+        "name": "Espace libre userdata"
+      },
+      "cpu_usage": {
+        "name": "Utilisation CPU"
+      },
+      "load_avg_1m": {
+        "name": "Charge CPU (1 min)"
+      },
+      "load_avg_5m": {
+        "name": "Charge CPU (5 min)"
+      },
+      "load_avg_15m": {
+        "name": "Charge CPU (15 min)"
+      }
+    },
+    "event": {
+      "button": {
+        "name": "Bouton",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_click": "Simple appui",
+              "double_click": "Double appui",
+              "triple_click": "Triple appui",
+              "hold_start": "Maintien démarré",
+              "hold_release": "Maintien relâché"
+            }
+          }
+        }
+      },
+      "notification": {
+        "name": "Notification",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "action": "Action",
+              "dismiss": "Fermer"
+            }
+          }
+        }
+      }
+    }
+  },
   "services": {
     "notify": {
       "name": "Envoyer une notification",
@@ -78,6 +307,31 @@
           "name": "Étiquette (tag)",
           "description": "Étiquette optionnelle à effacer (laisser vide pour tout effacer)."
         }
+      }
+    }
+  },
+  "selector": {
+    "notify_severity": {
+      "options": {
+        "critical": "Critique (fenêtre, priorité maximale)",
+        "normal": "Normale (fenêtre)",
+        "background": "Arrière-plan (tiroir uniquement)",
+        "silent": "Silencieuse (tiroir uniquement, priorité minimale)"
+      }
+    },
+    "notify_sound": {
+      "options": {
+        "chime": "Carillon",
+        "doorbell": "Sonnette",
+        "alert": "Alerte",
+        "alarm": "Alarme",
+        "ping": "Ping"
+      }
+    },
+    "notify_sound_mode": {
+      "options": {
+        "interval": "Intervalle (toutes les N s depuis le début)",
+        "pause": "Pause (attendre N s après la fin)"
       }
     }
   }

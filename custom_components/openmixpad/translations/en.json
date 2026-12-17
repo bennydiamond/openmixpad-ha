@@ -309,5 +309,30 @@
         }
       }
     }
+  },
+  "selector": {
+    "notify_severity": {
+      "options": {
+        "critical": "Critical (popup, top tier)",
+        "normal": "Normal (popup)",
+        "background": "Background (drawer-only)",
+        "silent": "Silent (drawer-only, lowest tier)"
+      }
+    },
+    "notify_sound": {
+      "options": {
+        "chime": "Chime",
+        "doorbell": "Doorbell",
+        "alert": "Alert",
+        "alarm": "Alarm",
+        "ping": "Ping"
+      }
+    },
+    "notify_sound_mode": {
+      "options": {
+        "interval": "Interval (every N s from start)",
+        "pause": "Pause (wait N s after finish)"
+      }
+    }
   }
 }
