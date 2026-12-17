@@ -269,14 +269,6 @@
           "name": "Sound / Chime",
           "description": "Optional built-in chime (chime, doorbell, alert, alarm, ping) or local path / audio URL."
         },
-        "sound_mode": {
-          "name": "Sound playback mode",
-          "description": "Leave unchecked to play once. Interval repeats every N s from start; Pause waits N s after playback finishes."
-        },
-        "sound_interval": {
-          "name": "Repeat interval / pause",
-          "description": "Seconds between repeats when Sound playback mode is interval or pause."
-        },
         "volume": {
           "name": "Sound volume",
           "description": "Optional chime volume (0-100%). Critical notifications override night mode and play at this volume."
@@ -288,6 +280,10 @@
         "keep_awake": {
           "name": "Keep screen awake",
           "description": "Prevent display sleep while this notification popup is in the foreground (released on minimize or dismiss)."
+        },
+        "sticky": {
+          "name": "Sticky notification",
+          "description": "Prevent dismissing on the device (can only be minimized; cleared via clear_notification, tag replacement, or TTL)."
         },
         "image": {
           "name": "Image / Snapshot",
@@ -326,12 +322,6 @@
         "alert": "Alert",
         "alarm": "Alarm",
         "ping": "Ping"
-      }
-    },
-    "notify_sound_mode": {
-      "options": {
-        "interval": "Interval (every N s from start)",
-        "pause": "Pause (wait N s after finish)"
       }
     }
   }

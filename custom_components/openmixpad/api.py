@@ -454,11 +454,10 @@ class MixpadClient:
         ttl: int | None = None,
         actions: list[dict[str, str]] | None = None,
         sound: str = "",
-        sound_mode: str = "once",
-        sound_interval: int | None = None,
         volume: int | None = None,
         wake_screen: bool = False,
         keep_awake: bool = False,
+        sticky: bool = False,
         image: str = "",
     ) -> None:
         """Send a volatile notification to the device over the WebSocket link."""
@@ -477,15 +476,14 @@ class MixpadClient:
             payload["actions"] = actions
         if sound:
             payload["sound"] = sound
-            payload["sound_mode"] = sound_mode
-            if sound_interval is not None and sound_interval > 0:
-                payload["sound_interval"] = sound_interval
         if volume is not None:
             payload["volume"] = volume
         if wake_screen:
             payload["wake_screen"] = True
         if keep_awake:
             payload["keep_awake"] = True
+        if sticky:
+            payload["sticky"] = True
         if image:
             payload["image"] = image
         await self.async_command(cmd="ha.notify", **payload)

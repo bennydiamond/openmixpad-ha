@@ -71,23 +71,6 @@ notify:
             - alert
             - alarm
             - ping
-    sound_mode:
-      name: Sound playback mode
-      description: Leave unchecked to play once. Interval repeats every N s from start; Pause waits N s after playback finishes.
-      selector:
-        select:
-          translation_key: notify_sound_mode
-          options:
-            - interval
-            - pause
-    sound_interval:
-      name: Repeat interval / pause
-      description: Seconds between repeats when `sound_mode` is `interval` or `pause`.
-      selector:
-        number:
-          min: 1
-          max: 3600
-          unit_of_measurement: s
     volume:
       name: Sound volume
       description: Optional chime volume (0-100%). Critical notifications override night mode and play at this volume.
@@ -105,6 +88,12 @@ notify:
     keep_awake:
       name: Keep screen awake
       description: Prevent display sleep while this notification popup is in the foreground (released on minimize or dismiss).
+      default: false
+      selector:
+        boolean:
+    sticky:
+      name: Sticky notification
+      description: Prevent dismissing on the device (can only be minimized; cleared via clear_notification, tag replacement, or TTL).
       default: false
       selector:
         boolean:

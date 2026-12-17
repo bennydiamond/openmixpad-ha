@@ -269,14 +269,6 @@
           "name": "Son / Carillon",
           "description": "Carillon intégré optionnel (chime, doorbell, alert, alarm, ping), chemin local ou URL audio."
         },
-        "sound_mode": {
-          "name": "Mode de lecture sonore",
-          "description": "Laisser décoché pour jouer une seule fois. Interval répète toutes les N s depuis le début ; Pause attend N s après la fin."
-        },
-        "sound_interval": {
-          "name": "Intervalle / pause de répétition",
-          "description": "Secondes entre les répétitions lorsque le mode est interval ou pause."
-        },
         "volume": {
           "name": "Volume sonore",
           "description": "Volume optionnel du carillon (0 à 100 %). Les notifications critiques ignorent le mode nuit et utilisent ce volume."
@@ -288,6 +280,10 @@
         "keep_awake": {
           "name": "Maintenir l'écran allumé",
           "description": "Empêcher la mise en veille de l'écran tant que la notification est au premier plan (relâché si réduite ou fermée)."
+        },
+        "sticky": {
+          "name": "Notification persistante",
+          "description": "Empêcher la fermeture sur l'appareil (peut seulement être réduite ; effacée via clear_notification, remplacement de tag ou TTL)."
         },
         "image": {
           "name": "Image / Instantané",
@@ -326,12 +322,6 @@
         "alert": "Alerte",
         "alarm": "Alarme",
         "ping": "Ping"
-      }
-    },
-    "notify_sound_mode": {
-      "options": {
-        "interval": "Intervalle (toutes les N s depuis le début)",
-        "pause": "Pause (attendre N s après la fin)"
       }
     }
   }
