@@ -96,6 +96,12 @@ _NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("tag", default=""): cv.string,
         vol.Optional("ttl"): vol.All(vol.Coerce(int), vol.Range(min=1)),
         vol.Optional("actions"): _normalize_notify_actions,
+        vol.Optional("sound", default=""): cv.string,
+        vol.Optional("sound_mode", default="once"): vol.In(["once", "interval", "pause"]),
+        vol.Optional("sound_interval"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3600)),
+        vol.Optional("volume"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+        vol.Optional("wake_screen", default=False): cv.boolean,
+        vol.Optional("keep_awake", default=False): cv.boolean,
     }
 )
 
@@ -134,6 +140,12 @@ def _register_services(hass: HomeAssistant) -> None:
                         tag=call.data.get("tag", "").strip(),
                         ttl=call.data.get("ttl"),
                         actions=call.data.get("actions"),
+                        sound=call.data.get("sound", "").strip(),
+                        sound_mode=call.data.get("sound_mode", "once"),
+                        sound_interval=call.data.get("sound_interval"),
+                        volume=call.data.get("volume"),
+                        wake_screen=bool(call.data.get("wake_screen", False)),
+                        keep_awake=bool(call.data.get("keep_awake", False)),
                     )
                 except MixpadError as err:
                     msg = str(err)
