@@ -224,3 +224,42 @@ async def test_notify_phase3c_action_entity_id(hass: HomeAssistant, device: Fake
             },
             blocking=True,
         )
+
+
+async def test_notify_phase4_sound_and_wake(hass: HomeAssistant, device: FakeDevice, entry) -> None:
+    """Phase 4: openmixpad.notify validates and forwards sound, volume, wake_screen, and keep_awake."""
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {
+            "title": "Water Leak",
+            "message": "Under sink",
+            "severity": "critical",
+            "sound": "alarm",
+            "sound_mode": "pause",
+            "sound_interval": 3,
+            "volume": 85,
+            "wake_screen": True,
+            "keep_awake": True,
+        },
+        blocking=True,
+    )
+    assert len(device.ha_notifies) == 1
+    assert device.ha_notifies[0]["sound"] == "alarm"
+    assert device.ha_notifies[0]["sound_mode"] == "pause"
+    assert device.ha_notifies[0]["sound_interval"] == 3
+    assert device.ha_notifies[0]["volume"] == 85
+    assert device.ha_notifies[0]["wake_screen"] is True
+    assert device.ha_notifies[0]["keep_awake"] is True
+
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "notify",
+            {"message": "Bad volume", "volume": 120},
+            blocking=True,
+        )

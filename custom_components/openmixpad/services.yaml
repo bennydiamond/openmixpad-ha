@@ -61,6 +61,61 @@ notify:
       description: "Optional list of action buttons, each with `id`, `title`, and optional `entity_id` deep link (e.g. `- id: view\\n  title: View\\n  entity_id: camera.front_door`)."
       selector:
         object:
+    sound:
+      name: Sound / Chime
+      description: Optional built-in chime (`chime`, `doorbell`, `alert`, `alarm`, `ping`) or local path / audio URL. Non-critical notifications suppress sound during night mode.
+      selector:
+        select:
+          custom_value: true
+          options:
+            - label: Chime
+              value: chime
+            - label: Doorbell
+              value: doorbell
+            - label: Alert
+              value: alert
+            - label: Alarm
+              value: alarm
+            - label: Ping
+              value: ping
+    sound_mode:
+      name: Sound playback mode
+      description: Leave unchecked to play once. Interval repeats every N s from start; Pause waits N s after playback finishes.
+      selector:
+        select:
+          options:
+            - label: Interval (every N s from start)
+              value: interval
+            - label: Pause (wait N s after finish)
+              value: pause
+    sound_interval:
+      name: Repeat interval / pause
+      description: Seconds between repeats when `sound_mode` is `interval` or `pause`.
+      selector:
+        number:
+          min: 1
+          max: 3600
+          unit_of_measurement: s
+    volume:
+      name: Sound volume
+      description: Optional chime volume (0-100%). Critical notifications override night mode and play at this volume.
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    wake_screen:
+      name: Wake screen
+      description: Turn on / wake the LCD backlight when the notification arrives.
+      default: false
+      selector:
+        boolean:
+    keep_awake:
+      name: Keep screen awake
+      description: Prevent display sleep while this notification popup is in the foreground (released on minimize or dismiss).
+      default: false
+      selector:
+        boolean:
 
 clear_notification:
   name: Clear notifications
