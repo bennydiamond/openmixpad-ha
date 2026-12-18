@@ -1498,7 +1498,7 @@ def serialize_entity_state(
 
 
 def extract_ui_entity_ids(config: dict[str, Any]) -> list[str]:
-    """Return sorted unique entity_ids referenced in config.ui (pages and main_page)."""
+    """Return sorted unique entity_ids referenced in config.ui (pages, main_page, and camera_bundles)."""
     ui_cfg = config.get("ui")
     if not isinstance(ui_cfg, dict):
         return []
@@ -1530,6 +1530,20 @@ def extract_ui_entity_ids(config: dict[str, Any]) -> list[str]:
                 for page in pages:
                     if isinstance(page, dict):
                         _collect_slots(page.get("slots"))
+        except json.JSONDecodeError:
+            pass
+
+    bundles_raw = ui_cfg.get("camera_bundles")
+    if isinstance(bundles_raw, str) and bundles_raw.strip():
+        try:
+            bundles = json.loads(bundles_raw)
+            if isinstance(bundles, dict):
+                for feed_id, bundle in bundles.items():
+                    fid = str(feed_id or "").strip()
+                    if fid:
+                        found.add(fid)
+                    if isinstance(bundle, dict):
+                        _collect_slots(bundle.get("slots"))
         except json.JSONDecodeError:
             pass
 

@@ -46,6 +46,20 @@ def test_extract_ui_entity_ids_from_pages_and_main_page() -> None:
     }
     assert extract_ui_entity_ids(cfg) == ["binary_sensor.garage_door", "sensor.living_temp"]
 
+    cfg_bundles = {
+        "ui": {
+            "camera_bundles": json.dumps(
+                {
+                    "camera.front_door": {
+                        "show_on_3u": True,
+                        "slots": [{"entity_id": "light.porch"}, {"entity_id": "lock.front"}],
+                    }
+                }
+            )
+        }
+    }
+    assert extract_ui_entity_ids(cfg_bundles) == ["camera.front_door", "light.porch", "lock.front"]
+
 
 def test_fallback_icons_cover_only_the_domains_home_assistant_gives_no_icon_file_entry() -> None:
     assert default_icon_for_entity("input_select.mode", None, "a") == "mdi:format-list-bulleted"
