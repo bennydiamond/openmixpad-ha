@@ -180,3 +180,55 @@ async def test_media_player_browse_media(hass: HomeAssistant, device: FakeDevice
     play_cmds = [c for c in device.commands if c.get("cmd") == "media" and c.get("action") == "play_media"]
     assert play_cmds[-1]["media_content_type"] == "application/vnd.apple.mpegurl"
     assert play_cmds[-1]["media_content_id"].endswith("/master_playlist.m3u8")
+    assert "media_entity_id" not in play_cmds[-1]
+
+
+async def test_media_player_play_media_forwards_camera_entity_id(
+    hass: HomeAssistant, device: FakeDevice, entry
+) -> None:
+    hass.states.async_set("camera.front_door", "idle", {"friendly_name": "Front Door"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+
+    reg = er.async_get(hass)
+    entity_id = [e.entity_id for e in reg.entities.values() if e.domain == MEDIA_DOMAIN][0]
+
+    class _Resolved:
+        url = "/api/hls/token123/master_playlist.m3u8"
+        mime_type = "application/vnd.apple.mpegurl"
+
+    with patch(
+        "homeassistant.components.media_source.async_resolve_media",
+        new=AsyncMock(return_value=_Resolved()),
+    ):
+        await hass.services.async_call(
+            MEDIA_DOMAIN,
+            SERVICE_PLAY_MEDIA,
+            {
+                ATTR_ENTITY_ID: entity_id,
+                "media_content_id": "media-source://camera/camera.front_door",
+                "media_content_type": "application/vnd.apple.mpegurl",
+            },
+            blocking=True,
+        )
+
+    play_cmds = [c for c in device.commands if c.get("cmd") == "media" and c.get("action") == "play_media"]
+    assert play_cmds[-1]["media_entity_id"] == "camera.front_door"
+    assert play_cmds[-1]["media_title"] == "Front Door"
+    assert "/api/hls/token123/master_playlist.m3u8" in play_cmds[-1]["media_content_id"]
+
+    await hass.services.async_call(
+        MEDIA_DOMAIN,
+        SERVICE_PLAY_MEDIA,
+        {
+            ATTR_ENTITY_ID: entity_id,
+            "media_content_id": "http://127.0.0.1:8123/api/camera_proxy_stream/camera.backyard?token=abc",
+            "media_content_type": "video/mp4",
+            "extra": {"title": "Backyard Feed"},
+        },
+        blocking=True,
+    )
+    play_cmds = [c for c in device.commands if c.get("cmd") == "media" and c.get("action") == "play_media"]
+    assert play_cmds[-1]["media_entity_id"] == "camera.backyard"
+    assert play_cmds[-1]["media_title"] == "Backyard Feed"

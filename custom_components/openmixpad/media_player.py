@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.components import media_source
@@ -36,6 +37,39 @@ _SUPPORTED_FEATURES = (
     | MediaPlayerEntityFeature.NEXT_TRACK
     | MediaPlayerEntityFeature.PREVIOUS_TRACK
 )
+
+
+_CAMERA_ENTITY_RE = re.compile(r"(camera\.[a-zA-Z0-9_]+)")
+_MEDIA_SOURCE_CAMERA_RE = re.compile(r"^media-source://camera/([a-zA-Z0-9_.]+)")
+
+
+def _extract_media_entity_id(
+    media_id: str,
+    resolved_url: str,
+    extra: Any,
+    meta: dict[str, Any],
+) -> str:
+    """Best-effort camera/media_player entity_id extraction for play_media."""
+    for container in (extra if isinstance(extra, dict) else {}, meta):
+        for key in ("media_entity_id", "entity_id"):
+            val = container.get(key)
+            if isinstance(val, str):
+                candidate = val.strip().lower()
+                if candidate.startswith(("camera.", "media_player.")):
+                    return candidate
+
+    for raw in (media_id, resolved_url):
+        text = raw.strip()
+        if not text:
+            continue
+        m_src = _MEDIA_SOURCE_CAMERA_RE.match(text)
+        if m_src:
+            obj = m_src.group(1).lower()
+            return obj if obj.startswith("camera.") else f"camera.{obj}"
+        m_cam = _CAMERA_ENTITY_RE.search(text)
+        if m_cam:
+            return m_cam.group(1).lower()
+    return ""
 
 
 async def async_setup_entry(
@@ -187,7 +221,12 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
         extra = kwargs.get("extra") or {}
         meta = extra.get("metadata") if isinstance(extra, dict) else None
         meta = meta if isinstance(meta, dict) else {}
+        media_entity_id = _extract_media_entity_id(media_id, url, extra, meta)
         title = str((extra.get("title") if isinstance(extra, dict) else None) or meta.get("title") or "")
+        if not title and media_entity_id:
+            st = self.hass.states.get(media_entity_id)
+            if st is not None:
+                title = st.name
         artist = str((extra.get("artist") if isinstance(extra, dict) else None) or meta.get("artist") or "")
         album = str(
             (extra.get("album") if isinstance(extra, dict) else None)
@@ -195,11 +234,14 @@ class MixpadMediaPlayer(MixpadEntity, MediaPlayerEntity):
             or meta.get("album")
             or ""
         )
-        await self.client.async_media(
-            action="play_media",
-            media_content_id=url,
-            media_content_type=str(media_type),
-            media_title=title,
-            media_artist=artist,
-            media_album_name=album,
-        )
+        payload: dict[str, Any] = {
+            "action": "play_media",
+            "media_content_id": url,
+            "media_content_type": str(media_type),
+            "media_title": title,
+            "media_artist": artist,
+            "media_album_name": album,
+        }
+        if media_entity_id:
+            payload["media_entity_id"] = media_entity_id
+        await self.client.async_media(**payload)
