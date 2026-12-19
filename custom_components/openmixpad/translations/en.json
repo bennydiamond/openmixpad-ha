@@ -152,6 +152,9 @@
       },
       "bluetooth_proxy": {
         "name": "Bluetooth proxy"
+      },
+      "voice_satellite": {
+        "name": "Voice satellite"
       }
     },
     "time": {

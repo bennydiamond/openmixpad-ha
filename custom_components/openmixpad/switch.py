@@ -61,6 +61,14 @@ SWITCHES: tuple[MixpadSwitchDescription, ...] = (
         icon="mdi:bluetooth",
         entity_category=EntityCategory.CONFIG,
     ),
+    MixpadSwitchDescription(
+        key="voice_satellite",
+        namespace="voice",
+        setting="enabled",
+        translation_key="voice_satellite",
+        icon="mdi:microphone",
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 
