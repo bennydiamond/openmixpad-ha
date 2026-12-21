@@ -150,6 +150,9 @@
       "auto_home": {
         "name": "Auto-return to main page"
       },
+      "lcd_deghoster": {
+        "name": "LCD deghoster"
+      },
       "bluetooth_proxy": {
         "name": "Bluetooth proxy"
       },

@@ -51,6 +51,13 @@ SWITCHES: tuple[MixpadSwitchDescription, ...] = (
         translation_key="auto_home",
         entity_category=EntityCategory.CONFIG,
     ),
+    MixpadSwitchDescription(
+        key="lcd_deghoster",
+        setting="lcd_deghoster",
+        translation_key="lcd_deghoster",
+        icon="mdi:television-shimmer",
+        entity_category=EntityCategory.CONFIG,
+    ),
     # The setting, not the proxy's state: it stays available while the proxy cannot run (Wi-Fi setup). The proxy
     # itself is a separate ESPHome device (docs/architecture/ha_bluetooth_proxy_design.md section 8.2 in the firmware).
     MixpadSwitchDescription(

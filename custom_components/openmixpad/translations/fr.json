@@ -150,6 +150,9 @@
       "auto_home": {
         "name": "Retour automatique à l'accueil"
       },
+      "lcd_deghoster": {
+        "name": "Anti-rémanence écran LCD"
+      },
       "bluetooth_proxy": {
         "name": "Proxy Bluetooth"
       },
