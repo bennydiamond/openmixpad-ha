@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import copy
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -14,7 +15,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import openmixpad as integration
-from custom_components.openmixpad import api, const
+from custom_components.openmixpad import api, const, update
 
 DEVICE_ID = "mixpad_d1_84c8a08ae596"
 
@@ -241,6 +242,31 @@ def fast_timers(monkeypatch):
     ):
         monkeypatch.setattr(api, name, value)
     monkeypatch.setattr(integration, "FIRST_STATE_TIMEOUT", 0.5)
+
+
+class FakeGitHub:
+    """Stands in for the firmware's latest release."""
+
+    def __init__(self) -> None:
+        self.version = "2026.11.0"
+        self.published = datetime(2026, 11, 1, tzinfo=UTC)
+        self.error: Exception | None = None
+        self.tokens: list[str] = []
+
+    async def fetch(self, session, token: str) -> update.Release:
+        self.tokens.append(token)
+        if self.error:
+            raise self.error
+        url = f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/tag/{self.version}"
+        return update.Release(self.version, url, "What changed", self.published)
+
+
+@pytest.fixture(autouse=True)
+def github(monkeypatch) -> FakeGitHub:
+    """No test reaches GitHub."""
+    fake = FakeGitHub()
+    monkeypatch.setattr(update, "async_fetch_latest_release", fake.fetch)
+    return fake
 
 
 @pytest.fixture

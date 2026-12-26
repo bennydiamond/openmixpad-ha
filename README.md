@@ -23,6 +23,12 @@ contract it speaks and the sensor reporting policy are in its
 
 By default nothing is: you choose the entities in **Entities to expose** (Reconfigure or Configure). Whatever you choose can be read on the device's screen and in its web console, so keep secrets out of the list. A `text` entity in `password` mode is the usual trap: the mode only makes Home Assistant's own forms show dots, the value is still plain text, the device's web console shows it in clear, and the screen reveals it on a long press. Location (latitude, longitude and the like) is never sent. The details are in the firmware repository's documentation (`secure_communication.md`, section 4).
 
+## Firmware updates
+
+The **Firmware** update entity compares the version on the device with the latest release of the [firmware](https://github.com/bennydiamond/openmixpad-fw-d1), every three hours. It only reports: install the package from the device's web console. `homeassistant.update_entity` checks at once.
+
+While the firmware repository is private, the entity stays *Unknown* until you give it a GitHub token: **Configure**, last step. Use a fine-grained personal access token limited to that repository, with read-only access to *Contents*.
+
 ## Installing
 
 Requires Home Assistant 2026.10.0 or newer.

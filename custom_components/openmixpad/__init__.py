@@ -39,6 +39,7 @@ PLATFORMS = [
     Platform.SENSOR,
     Platform.SWITCH,
     Platform.TIME,
+    Platform.UPDATE,
 ]
 
 _LOGGER = logging.getLogger(__name__)

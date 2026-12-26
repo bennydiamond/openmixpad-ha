@@ -17,6 +17,7 @@ from .const import (
     CONF_CERT_SHA256,
     CONF_CONTROLLABLE_ENTITIES,
     CONF_EXPOSED_ENTITIES,
+    CONF_GITHUB_TOKEN,
     CONF_PORT_DEFAULT,
     DOMAIN,
     SUPPORTED_CONTROLLABLE_DOMAINS,
@@ -153,6 +154,7 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
 class MixpadOptionsFlow(OptionsFlow):
     def __init__(self) -> None:
         self._exposed: list[str] = []
+        self._controllable: list[str] = []
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -165,15 +167,25 @@ class MixpadOptionsFlow(OptionsFlow):
 
     async def async_step_controllable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(
-                title="",
-                data={
-                    **self.config_entry.options,
-                    CONF_EXPOSED_ENTITIES: self._exposed,
-                    CONF_CONTROLLABLE_ENTITIES: _filter_controllable(user_input.get(CONF_CONTROLLABLE_ENTITIES, ())),
-                },
-            )
+            self._controllable = _filter_controllable(user_input.get(CONF_CONTROLLABLE_ENTITIES, ()))
+            return await self.async_step_updates()
         return self.async_show_form(
             step_id="controllable",
             data_schema=_controllable_entities_schema(self.config_entry.options.get(CONF_CONTROLLABLE_ENTITIES)),
+        )
+
+    async def async_step_updates(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            options = {
+                **self.config_entry.options,
+                CONF_EXPOSED_ENTITIES: self._exposed,
+                CONF_CONTROLLABLE_ENTITIES: self._controllable,
+                CONF_GITHUB_TOKEN: user_input.get(CONF_GITHUB_TOKEN, "").strip(),
+            }
+            return self.async_create_entry(title="", data=options)
+        password = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+        schema = vol.Schema({vol.Optional(CONF_GITHUB_TOKEN): password})
+        return self.async_show_form(
+            step_id="updates",
+            data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options),
         )

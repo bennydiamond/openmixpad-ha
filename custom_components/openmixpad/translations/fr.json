@@ -41,17 +41,24 @@
   "options": {
     "step": {
       "init": {
-        "title": "Entités en lecture seule (étape 1 sur 2)",
+        "title": "Entités en lecture seule (étape 1 sur 3)",
         "description": "Sélectionnez les entités Home Assistant que cet appareil OpenMixPad peut lire pour les widgets d'affichage uniquement (pour garder la télémétrie légère et séparée du contrôle). Les entités contrôlables sont configurées à l'étape suivante. Ne sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
         "data": {
           "exposed_entities": "Entités en lecture seule à exposer"
         }
       },
       "controllable": {
-        "title": "Entités contrôlables (étape 2 sur 2)",
+        "title": "Entités contrôlables (étape 2 sur 3)",
         "description": "Sélectionnez les entités Home Assistant actionnables que cet appareil OpenMixPad est autorisé à contrôler. Seules les entités sélectionnées ici peuvent recevoir des commandes depuis l'interrupteur mural.",
         "data": {
           "controllable_entities": "Entités contrôlables"
+        }
+      },
+      "updates": {
+        "title": "Mises à jour du micrologiciel (étape 3 de 3)",
+        "description": "Home Assistant lit la dernière version du micrologiciel sur GitHub. Tant que le dépôt du micrologiciel est privé, un jeton est requis : un jeton d'accès personnel à granularité fine, limité à ce dépôt, avec un accès en lecture seule à Contents. Laisser vide si le dépôt est public.",
+        "data": {
+          "github_token": "Jeton GitHub"
         }
       }
     }
@@ -231,6 +238,11 @@
             }
           }
         }
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Micrologiciel"
       }
     }
   },
