@@ -6,12 +6,15 @@ from datetime import UTC, datetime
 
 import aiohttp
 import pytest
+from homeassistant.components.update import UpdateEntityFeature
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
+from custom_components.openmixpad import update
 from custom_components.openmixpad.const import CONF_GITHUB_TOKEN, DOMAIN
 
 from .conftest import DEVICE_ID, settle
@@ -102,3 +105,79 @@ async def test_releases_not_readable(hass, device, entry, github, caplog):
     assert hass.states.get("light.kitchen").state == "on"
     warnings = [r for r in caplog.records if r.levelname == "WARNING" and "latest release" in r.getMessage()]
     assert len(warnings) == 1
+
+
+async def install(hass, entity_id: str) -> None:
+    await hass.services.async_call("update", "install", {"entity_id": entity_id}, blocking=True)
+
+
+async def test_install(hass, device, entry, github):
+    github.version = "2026.12.1"
+    entity_id = await setup(hass, device, entry, "2026.12.0")
+    device.update_statuses = [
+        {"phase": "downloading", "progress": 0},
+        {"phase": "installing", "progress": 40},
+        # The new version is recorded before the device has checked that it starts: not done yet.
+        {"phase": "restarting", "progress": 100, "sw_version": "2026.12.1"},
+        {"phase": "idle"},
+    ]
+    seen = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: seen.append(event.data["new_state"]) if event.data["entity_id"] == entity_id else None,
+    )
+
+    await install(hass, entity_id)
+    await settle(hass)
+
+    assert device.update_calls == [
+        ("/api/update/check", {"url": github.manifest_url("2026.12.1")}),
+        ("/api/update/install", {"source": "url"}),
+    ]
+    assert len(device.update_statuses) == 1  # followed to the end
+    assert 40 in [state.attributes.get("update_percentage") for state in seen]
+    state = hass.states.get(entity_id)
+    assert state.state == "off"
+    assert state.attributes["installed_version"] == "2026.12.1"
+    assert state.attributes["in_progress"] is False
+
+
+@pytest.mark.parametrize(
+    ("refusal", "statuses", "message"),
+    [
+        ("fetch release metadata: server returned 404", [{"phase": "idle"}], "server returned 404"),
+        ("", [{"phase": "failed", "error": "Downloaded archive SHA-256 mismatch"}], "SHA-256 mismatch"),
+        ("", [{"phase": "downloading"}], "not finished"),
+    ],
+)
+async def test_install_fails(hass, device, entry, github, monkeypatch, refusal, statuses, message):
+    monkeypatch.setattr(update, "INSTALL_TIMEOUT", 0.3)
+    github.version = "2026.12.1"
+    entity_id = await setup(hass, device, entry, "2026.12.0")
+    device.update_refusal = refusal
+    device.update_statuses = statuses
+
+    with pytest.raises(HomeAssistantError, match=message):
+        await install(hass, entity_id)
+
+    state = hass.states.get(entity_id)
+    assert state.state == "on"
+    assert state.attributes["in_progress"] is False
+
+
+async def test_release_without_a_package_cannot_be_installed(hass, device, entry, github):
+    github.version = "2026.12.1"
+    github.installable = False
+    entity_id = await setup(hass, device, entry, "2026.12.0")
+    features = hass.states.get(entity_id).attributes["supported_features"]
+    assert not features & UpdateEntityFeature.INSTALL
+
+
+async def test_release_notes_warn_about_power(hass, device, entry, github, hass_ws_client):
+    github.version = "2026.12.1"
+    entity_id = await setup(hass, device, entry, "2026.12.0")
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "update/release_notes", "entity_id": entity_id})
+    notes = (await client.receive_json())["result"]
+    assert "remove power" in notes
+    assert notes.endswith("What changed")

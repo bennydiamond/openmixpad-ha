@@ -25,7 +25,7 @@ By default nothing is: you choose the entities in **Entities to expose** (Reconf
 
 ## Firmware updates
 
-The **Firmware** update entity compares the version on the device with the latest release of the [firmware](https://github.com/bennydiamond/openmixpad-fw-d1), every three hours. It only reports: install the package from the device's web console. `homeassistant.update_entity` checks at once.
+The **Firmware** update entity compares the version on the device with the latest release of the [firmware](https://github.com/bennydiamond/openmixpad-fw-d1), every three hours. **Install** makes the device download and apply the release's `full` package, as its web console does, and then restart; do not cut its power while it runs. `homeassistant.update_entity` checks at once.
 
 While the firmware repository is private, the entity stays *Unknown* until you give it a GitHub token: **Configure**, last step. Use a fine-grained personal access token limited to that repository, with read-only access to *Contents*.
 

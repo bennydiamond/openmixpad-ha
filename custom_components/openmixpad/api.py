@@ -156,6 +156,24 @@ class MixpadClient:
         scheme = "https" if self._cert_sha256 else "http"
         return f"{scheme}://{self.host}:{self.port}"
 
+    async def async_request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Call the device's web API; a refusal raises MixpadError with the device's own reason."""
+        try:
+            async with self._session.request(
+                method,
+                f"{self.web_url}{path}",
+                json=body,
+                headers=self._headers or None,
+                ssl=ssl_for_fingerprint(self._cert_sha256),
+                timeout=aiohttp.ClientTimeout(total=30),
+            ) as resp:
+                data = await resp.json(content_type=None)
+                if resp.status >= 400:
+                    raise MixpadError((data or {}).get("error") or f"HTTP {resp.status}")
+                return data or {}
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise MixpadError(str(err) or type(err).__name__) from err
+
     # -- lifecycle ---------------------------------------------------------------------------
 
     async def async_start(self, timeout: float) -> None:

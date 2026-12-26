@@ -107,6 +107,10 @@ class FakeDevice:
         self.dissociate_calls: list[dict[str, Any]] = []  # POST /api/ha/dissociate bodies
         self.ha_support = True  # False: firmware from before associations existed
         self.dissociate_status = 200
+        # The updater: what was asked of it, and the status it answers with, one per request (the last one stays).
+        self.update_calls: list[tuple[str, dict[str, Any]]] = []
+        self.update_statuses: list[dict[str, Any]] = [{"phase": "idle"}]
+        self.update_refusal = ""  # a reason: the check of the release is refused with it
         self.server: TestServer | None = None
 
     def _authorised(self, request: web.Request) -> bool:
@@ -132,6 +136,22 @@ class FakeDevice:
                 "ha_instance_name": link.get("instance_name", ""),
             }
         )
+
+    async def update_post(self, request: web.Request) -> web.Response:
+        if not self._authorised(request):
+            return web.Response(status=401)
+        self.update_calls.append((request.path, await request.json()))
+        if self.update_refusal:
+            return web.json_response({"error": self.update_refusal}, status=400)
+        return web.json_response({"ok": True})
+
+    async def update_status(self, request: web.Request) -> web.Response:
+        status = self.update_statuses.pop(0) if len(self.update_statuses) > 1 else self.update_statuses[0]
+        # "sw_version" in a scripted status: the device now runs that version and says so.
+        if version := status.get("sw_version"):
+            self.state["sw_version"] = version
+            await self.push("state", self.state)
+        return web.json_response(status)
 
     def _sync_link(self) -> None:
         link = self.association or {}
@@ -179,6 +199,9 @@ class FakeDevice:
         app.router.add_get("/api/info", self.info)
         app.router.add_get("/api/ws", self.ws)
         app.router.add_post("/api/ha/dissociate", self.dissociate)
+        app.router.add_post("/api/update/check", self.update_post)
+        app.router.add_post("/api/update/install", self.update_post)
+        app.router.add_get("/api/update/status", self.update_status)
         self.server = TestServer(app, host="127.0.0.1")
         await self.server.start_server()
         return self
@@ -241,6 +264,7 @@ def fast_timers(monkeypatch):
         ("COMMAND_TIMEOUT", 0.5),
     ):
         monkeypatch.setattr(api, name, value)
+    monkeypatch.setattr(update, "INSTALL_POLL", 0.05)
     monkeypatch.setattr(integration, "FIRST_STATE_TIMEOUT", 0.5)
 
 
@@ -251,6 +275,7 @@ class FakeGitHub:
         self.version = "2026.11.0"
         self.published = datetime(2026, 11, 1, tzinfo=UTC)
         self.error: Exception | None = None
+        self.installable = True
         self.tokens: list[str] = []
 
     async def fetch(self, session, token: str) -> update.Release:
@@ -258,7 +283,11 @@ class FakeGitHub:
         if self.error:
             raise self.error
         url = f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/tag/{self.version}"
-        return update.Release(self.version, url, "What changed", self.published)
+        manifest = self.manifest_url(self.version) if self.installable else ""
+        return update.Release(self.version, url, "What changed", self.published, manifest)
+
+    def manifest_url(self, version: str) -> str:
+        return f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/download/{version}/{version}.json"
 
 
 @pytest.fixture(autouse=True)
