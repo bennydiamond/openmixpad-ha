@@ -18,9 +18,17 @@ By default nothing is: you choose the entities in **Entities to expose** (Reconf
 
 ## Installing
 
-Copy `custom_components/openmixpad` into the `custom_components` folder of your Home Assistant configuration and
-restart Home Assistant, then add *OpenMixPad* under *Settings, Devices & services*. The layout also suits HACS
-as a custom repository.
+Requires Home Assistant 2026.10.0 or newer.
+
+With [HACS](https://hacs.xyz):
+
+1. In HACS, open the three-dot menu and choose *Custom repositories*.
+2. Add `https://github.com/bennydiamond/openmixpad-ha` with the type *Integration*.
+3. Download *OpenMixPad* and restart Home Assistant.
+4. Add *OpenMixPad* under *Settings, Devices & services*.
+
+Without HACS, copy `custom_components/openmixpad` into the `custom_components` folder of your Home Assistant
+configuration, restart Home Assistant, then do step 4.
 
 ## Developing
 
