@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bennydiamond/openmixpad-ha/main/custom_components/openmixpad/brand/dark_logo@2x.png">
+    <img src="https://raw.githubusercontent.com/bennydiamond/openmixpad-ha/main/custom_components/openmixpad/brand/logo@2x.png" alt="OpenMixPad" width="384">
+  </picture>
+</p>
+
 # OpenMixPad for Home Assistant
 
 A Home Assistant custom integration (domain `openmixpad`) for an Orvibo MixPad D1 running the
