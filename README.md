@@ -22,13 +22,20 @@ Requires Home Assistant 2026.10.0 or newer.
 
 With [HACS](https://hacs.xyz):
 
-1. In HACS, open the three-dot menu and choose *Custom repositories*.
-2. Add `https://github.com/bennydiamond/openmixpad-ha` with the type *Integration*.
-3. Download *OpenMixPad* and restart Home Assistant.
-4. Add *OpenMixPad* under *Settings, Devices & services*.
+1. Add this repository to HACS with the button below, then download *OpenMixPad*.
+
+   [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bennydiamond&repository=openmixpad-ha&category=integration)
+
+2. Restart Home Assistant.
+3. Add the integration with the button below.
+
+   [![Open your Home Assistant instance and start setting up OpenMixPad.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=openmixpad)
+
+If a button doesn't work, add `https://github.com/bennydiamond/openmixpad-ha` in HACS under *Custom repositories*
+with the type *Integration*, and add *OpenMixPad* under *Settings, Devices & services*.
 
 Without HACS, copy `custom_components/openmixpad` into the `custom_components` folder of your Home Assistant
-configuration, restart Home Assistant, then do step 4.
+configuration, restart Home Assistant, then do step 3.
 
 ## Developing
 
