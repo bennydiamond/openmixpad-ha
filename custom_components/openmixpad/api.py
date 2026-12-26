@@ -150,6 +150,12 @@ class MixpadClient:
         self._button_listeners: list[Callable[[str, int], None]] = []
         self._first_state = asyncio.Event()
 
+    @property
+    def web_url(self) -> str:
+        """The address of the device's web console: HTTPS when the device has a certificate."""
+        scheme = "https" if self._cert_sha256 else "http"
+        return f"{scheme}://{self.host}:{self.port}"
+
     # -- lifecycle ---------------------------------------------------------------------------
 
     async def async_start(self, timeout: float) -> None:

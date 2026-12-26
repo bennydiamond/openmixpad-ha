@@ -1,8 +1,11 @@
 import asyncio
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+
+from custom_components.openmixpad.api import MixpadClient
 
 from .conftest import FakeDevice, settle
 
@@ -47,3 +50,10 @@ async def test_unload_stops_the_client(hass: HomeAssistant, device: FakeDevice, 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert not device.sockets or all(ws.closed for ws in device.sockets)
+
+
+@pytest.mark.parametrize(("cert_sha256", "scheme"), [("", "http"), ("ab" * 32, "https")])
+async def test_web_url_scheme_follows_certificate(cert_sha256: str, scheme: str) -> None:
+    """The "Visit" link of the device page: a device with a certificate only answers HTTPS on its port."""
+    client = MixpadClient(None, "192.0.2.10", 8443, None, cert_sha256=cert_sha256)
+    assert client.web_url == f"{scheme}://192.0.2.10:8443"

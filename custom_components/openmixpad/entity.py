@@ -67,7 +67,7 @@ class MixpadEntity(Entity):
             model=state.get("model", "MixPad D1"),
             name=device_name(state),
             sw_version=state.get("sw_version"),
-            configuration_url=f"http://{client.host}:{client.port}",
+            configuration_url=client.web_url,
         )
 
     @property
