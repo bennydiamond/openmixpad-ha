@@ -48,7 +48,8 @@ async def async_fetch_cert_sha256(host: str, port: int) -> str:
 
     Returns "" if the target speaks plain HTTP (used by local test rigs).
     """
-    ctx = ssl.create_default_context()
+    # Not ssl.create_default_context(): it reads the CA store from disk, which blocks the event loop.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     try:
