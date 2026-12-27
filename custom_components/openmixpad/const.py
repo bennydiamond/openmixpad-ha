@@ -4,6 +4,7 @@ DOMAIN = "openmixpad"
 
 CONF_PORT_DEFAULT = 443
 CONF_CERT_SHA256 = "cert_sha256"
+CONF_CONFIRM_PASSWORD = "confirm_password"  # a field of the config flow, never stored
 CONF_HA_TOKEN = "ha_token"
 CONF_GITHUB_TOKEN = "github_token"
 FIRMWARE_REPOSITORY = "bennydiamond/openmixpad-fw-d1"

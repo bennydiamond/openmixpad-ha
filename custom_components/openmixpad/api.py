@@ -99,6 +99,46 @@ async def async_get_info(
         raise MixpadError(str(err)) from err
 
 
+async def async_get_password_set(session: aiohttp.ClientSession, host: str, port: int, cert_sha256: str = "") -> bool:
+    """Whether the device's web console has a password.
+
+    An answer to `/api/info` without credentials does not tell: a device in Wi-Fi setup or password recovery lets
+    everybody in.
+    """
+    scheme = "https" if cert_sha256 else "http"
+    try:
+        async with session.get(
+            f"{scheme}://{host}:{port}/api/auth/status",
+            ssl=ssl_for_fingerprint(cert_sha256),
+            timeout=aiohttp.ClientTimeout(total=8),
+        ) as resp:
+            resp.raise_for_status()
+            return bool((await resp.json())["password_set"])
+    except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as err:
+        raise MixpadError(str(err)) from err
+
+
+async def async_set_password(
+    session: aiohttp.ClientSession, host: str, port: int, password: str, cert_sha256: str = ""
+) -> None:
+    """Give a password to the web console of a device that has none."""
+    scheme = "https" if cert_sha256 else "http"
+    try:
+        async with session.post(
+            f"{scheme}://{host}:{port}/api/auth/password",
+            # The current password is ignored while there is none. It lets a retry succeed when the device took the
+            # password but its answer was lost.
+            json={"password": password, "current_password": password},
+            ssl=ssl_for_fingerprint(cert_sha256),
+            timeout=aiohttp.ClientTimeout(total=15),
+        ) as resp:
+            if resp.status == 401:
+                raise MixpadAuthError("the device already has another password")
+            resp.raise_for_status()
+    except (aiohttp.ClientError, TimeoutError) as err:
+        raise MixpadError(str(err)) from err
+
+
 class MixpadClient:
     """Keeps a WebSocket to one device, mirrors its state and sends commands.
 

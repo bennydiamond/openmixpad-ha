@@ -5,7 +5,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
 from custom_components.openmixpad import api, config_flow
-from custom_components.openmixpad.const import CONF_CONTROLLABLE_ENTITIES, CONF_EXPOSED_ENTITIES, DOMAIN
+from custom_components.openmixpad.const import (
+    CONF_CONFIRM_PASSWORD,
+    CONF_CONTROLLABLE_ENTITIES,
+    CONF_EXPOSED_ENTITIES,
+    DOMAIN,
+)
 
 from .conftest import DEVICE_ID, FakeDevice, settle
 
@@ -18,7 +23,11 @@ async def _start(hass: HomeAssistant, **data):
 
 async def test_creates_entry(hass: HomeAssistant, device: FakeDevice) -> None:
     result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
+    assert result["step_id"] == "set_password"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # the user wants no password
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert CONF_PASSWORD not in result["data"]
+    assert device.password is None
     assert result["title"] == "Kitchen"  # the device name from System & Time
     assert result["context"]["unique_id"] == DEVICE_ID
 
@@ -52,6 +61,53 @@ async def test_invalid_auth_then_success(hass: HomeAssistant, device: FakeDevice
     result = await _start(hass, **base)
     assert result["errors"] == {"base": "invalid_auth"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {**base, CONF_PASSWORD: "secret"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("password", ["new secret", "mot:de passe é"])
+async def test_sets_a_password_on_an_open_device(hass: HomeAssistant, device: FakeDevice, password: str) -> None:
+    result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
+    assert result["step_id"] == "set_password"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PASSWORD: password, CONF_CONFIRM_PASSWORD: "typo"}
+    )
+    assert result["errors"] == {"base": "password_mismatch"}
+    assert device.password is None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PASSWORD: password, CONF_CONFIRM_PASSWORD: password}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_PASSWORD] == device.password == password
+    assert CONF_CONFIRM_PASSWORD not in result["data"]
+    await settle(hass)
+    assert device.sockets  # connected with the new password
+
+
+async def test_retry_after_a_lost_password_answer(hass: HomeAssistant, device: FakeDevice) -> None:
+    device.lose_password_answer = True
+    both = {CONF_PASSWORD: "new secret", CONF_CONFIRM_PASSWORD: "new secret"}
+    result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], both)
+    assert result["errors"] == {"base": "cannot_connect"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], both)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_does_not_replace_a_password_set_meanwhile(hass: HomeAssistant, device: FakeDevice) -> None:
+    result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
+    device.password = "someone else's"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PASSWORD: "mine", CONF_CONFIRM_PASSWORD: "mine"}
+    )
+    assert result["errors"] == {"base": "password_already_set"}
+    assert device.password == "someone else's"
+
+
+async def test_no_password_step_when_the_device_has_one(hass: HomeAssistant, device: FakeDevice) -> None:
+    """In Wi-Fi setup or password recovery the device answers without its password, but it has one."""
+    device.password = "secret"
+    device.setup_mode = True
+    result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 

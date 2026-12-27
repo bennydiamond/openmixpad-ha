@@ -13,6 +13,14 @@
           "port": "443 pour HTTPS/WSS (par défaut)."
         }
       },
+      "set_password": {
+        "title": "Protéger cet appareil",
+        "description": "Cet appareil n'a pas de mot de passe. Sans mot de passe, n'importe qui sur votre réseau peut utiliser sa console web et son API : lire les entités Home Assistant que vous lui exposez, et changer ses réglages.\n\nChoisissez un mot de passe pour le protéger. Home Assistant l'enregistre sur l'appareil et le retient ; il vous sera demandé pour ouvrir la console web de l'appareil.\n\nPour laisser l'appareil ouvert à tous, laissez les deux champs vides.",
+        "data": {
+          "password": "Nouveau mot de passe",
+          "confirm_password": "Confirmer le mot de passe"
+        }
+      },
       "reconfigure": {
         "title": "Entités en lecture seule (étape 1 sur 2)",
         "description": "Sélectionnez les entités Home Assistant que cet appareil OpenMixPad peut lire pour les widgets d'affichage uniquement (pour garder la télémétrie légère et séparée du contrôle). Les entités contrôlables sont configurées à l'étape suivante. Ne sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
@@ -31,7 +39,9 @@
     "error": {
       "cannot_connect": "Impossible de joindre un appareil OpenMixPad à cette adresse.",
       "invalid_auth": "L'appareil a rejeté le nom d'utilisateur ou le mot de passe.",
-      "insecure_connection": "L'appareil n'a pas offert de connexion sécurisée (HTTPS), donc rien ne lui a été envoyé. Vérifiez l'adresse et le port (443)."
+      "insecure_connection": "L'appareil n'a pas offert de connexion sécurisée (HTTPS), donc rien ne lui a été envoyé. Vérifiez l'adresse et le port (443).",
+      "password_mismatch": "Les deux mots de passe ne sont pas identiques.",
+      "password_already_set": "L'appareil a maintenant un autre mot de passe. Recommencez et entrez-le au premier écran."
     },
     "abort": {
       "already_configured": "Cet appareil OpenMixPad est déjà configuré.",

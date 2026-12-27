@@ -13,6 +13,14 @@
           "port": "443 for HTTPS/WSS (default)."
         }
       },
+      "set_password": {
+        "title": "Protect this device",
+        "description": "This device has no password. Without one, anyone on your network can use its web console and its API: read the Home Assistant entities you expose to it, and change its settings.\n\nChoose a password to protect it. Home Assistant sets it on the device and remembers it; you will need it to open the device's web console.\n\nTo keep the device open to everyone, leave both fields empty.",
+        "data": {
+          "password": "New password",
+          "confirm_password": "Confirm the password"
+        }
+      },
       "reconfigure": {
         "title": "Read-Only Entities (Step 1 of 2)",
         "description": "Select the Home Assistant entities this OpenMixPad device may read for display-only widgets (to keep read-only telemetry lean and separated from device control). Controllable entities are configured in the next step. Do not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
@@ -31,7 +39,9 @@
     "error": {
       "cannot_connect": "Cannot reach an OpenMixPad device at that address.",
       "invalid_auth": "The device rejected the user name or password.",
-      "insecure_connection": "The device did not offer a secure connection (HTTPS), so nothing was sent to it. Check the address and the port (443)."
+      "insecure_connection": "The device did not offer a secure connection (HTTPS), so nothing was sent to it. Check the address and the port (443).",
+      "password_mismatch": "The two passwords are not the same.",
+      "password_already_set": "The device now has another password. Start again and enter it on the first screen."
     },
     "abort": {
       "already_configured": "This OpenMixPad device is already set up.",

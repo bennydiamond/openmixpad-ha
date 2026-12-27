@@ -96,6 +96,8 @@ class FakeDevice:
         self.commands: list[dict[str, Any]] = []
         self.sockets: list[web.WebSocketResponse] = []
         self.password: str | None = None
+        self.setup_mode = False  # Wi-Fi setup or password recovery: everybody is let in, password or not
+        self.lose_password_answer = False  # take the next new password, then drop the connection
         self.silent = False  # when True, stop answering (simulates a dead link)
         # The Home Assistant association, as the real device keeps it (config namespace ha_link).
         self.association: dict[str, str] | None = None
@@ -114,10 +116,10 @@ class FakeDevice:
         self.server: TestServer | None = None
 
     def _authorised(self, request: web.Request) -> bool:
-        if self.password is None:
+        if self.password is None or self.setup_mode:
             return True
         try:
-            auth = BasicAuth.decode(request.headers["Authorization"])
+            auth = BasicAuth.decode(request.headers["Authorization"], encoding="utf-8")
         except KeyError, ValueError:
             return False
         return auth.password == self.password
@@ -136,6 +138,19 @@ class FakeDevice:
                 "ha_instance_name": link.get("instance_name", ""),
             }
         )
+
+    async def auth_status(self, request: web.Request) -> web.Response:
+        return web.json_response({"password_set": self.password is not None})
+
+    async def auth_password(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        if self.password is not None and body.get("current_password") != self.password:
+            return web.json_response({"error": "current password is incorrect"}, status=401)
+        self.password = body["password"] or None
+        if self.lose_password_answer:
+            self.lose_password_answer = False
+            request.transport.close()
+        return web.json_response({"ok": True})
 
     async def update_post(self, request: web.Request) -> web.Response:
         if not self._authorised(request):
@@ -197,6 +212,8 @@ class FakeDevice:
     async def start(self) -> FakeDevice:
         app = web.Application()
         app.router.add_get("/api/info", self.info)
+        app.router.add_get("/api/auth/status", self.auth_status)
+        app.router.add_post("/api/auth/password", self.auth_password)
         app.router.add_get("/api/ws", self.ws)
         app.router.add_post("/api/ha/dissociate", self.dissociate)
         app.router.add_post("/api/update/upload", self.update_upload)

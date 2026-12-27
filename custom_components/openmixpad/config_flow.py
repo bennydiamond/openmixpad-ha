@@ -12,9 +12,18 @@ from homeassistant.helpers import instance_id, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import auth_from
-from .api import MixpadAuthError, MixpadError, MixpadInsecureError, async_fetch_cert_sha256, async_get_info
+from .api import (
+    MixpadAuthError,
+    MixpadError,
+    MixpadInsecureError,
+    async_fetch_cert_sha256,
+    async_get_info,
+    async_get_password_set,
+    async_set_password,
+)
 from .const import (
     CONF_CERT_SHA256,
+    CONF_CONFIRM_PASSWORD,
     CONF_CONTROLLABLE_ENTITIES,
     CONF_EXPOSED_ENTITIES,
     CONF_GITHUB_TOKEN,
@@ -73,10 +82,16 @@ def _filter_controllable(entities: Any) -> list[str]:
 class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
+    def __init__(self) -> None:
+        # The device found by the first step, kept for the password step.
+        self._title = ""
+        self._entry_data: dict[str, Any] = {}
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             cert_sha256 = ""
+            password_set = True
             try:
                 cert_sha256 = await async_fetch_cert_sha256(user_input[CONF_HOST], user_input[CONF_PORT])
                 info = await async_get_info(
@@ -86,6 +101,13 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
                     auth_from(user_input),
                     cert_sha256=cert_sha256,
                 )
+                if not user_input.get(CONF_PASSWORD):
+                    password_set = await async_get_password_set(
+                        async_get_clientsession(self.hass),
+                        user_input[CONF_HOST],
+                        user_input[CONF_PORT],
+                        cert_sha256=cert_sha256,
+                    )
             except MixpadAuthError:
                 errors["base"] = "invalid_auth"
             except MixpadInsecureError:
@@ -105,7 +127,11 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
                         reason="associated_elsewhere",
                         description_placeholders={"instance": info.get("ha_instance_name") or linked},
                     )
-                return self.async_create_entry(title=info.get("device_name") or "OpenMixPad", data=entry_data)
+                self._title = info.get("device_name") or "OpenMixPad"
+                self._entry_data = entry_data
+                if not password_set:
+                    return await self.async_step_set_password()
+                return self.async_create_entry(title=self._title, data=entry_data)
 
         return self.async_show_form(
             step_id="user",
@@ -116,6 +142,41 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Optional(CONF_PASSWORD): str,
                 }
             ),
+            errors=errors,
+        )
+
+    async def async_step_set_password(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Offer to protect a device that has no password. Left empty, the device stays open."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            password = user_input.get(CONF_PASSWORD, "")
+            if password != user_input.get(CONF_CONFIRM_PASSWORD, ""):
+                errors["base"] = "password_mismatch"
+            elif not password:
+                return self.async_create_entry(title=self._title, data=self._entry_data)
+            else:
+                try:
+                    await async_set_password(
+                        async_get_clientsession(self.hass),
+                        self._entry_data[CONF_HOST],
+                        self._entry_data[CONF_PORT],
+                        password,
+                        cert_sha256=self._entry_data.get(CONF_CERT_SHA256, ""),
+                    )
+                except MixpadAuthError:
+                    errors["base"] = "password_already_set"
+                except MixpadError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    return self.async_create_entry(
+                        title=self._title, data={**self._entry_data, CONF_PASSWORD: password}
+                    )
+        field = selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="new-password")
+        )
+        return self.async_show_form(
+            step_id="set_password",
+            data_schema=vol.Schema({vol.Optional(CONF_PASSWORD): field, vol.Optional(CONF_CONFIRM_PASSWORD): field}),
             errors=errors,
         )
 
