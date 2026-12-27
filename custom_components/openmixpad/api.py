@@ -126,8 +126,9 @@ async def async_set_password(
     try:
         async with session.post(
             f"{scheme}://{host}:{port}/api/auth/password",
-            # The current password is ignored while there is none. It lets a retry succeed when the device took the
-            # password but its answer was lost.
+            # The login and the current password are ignored while there is none. They let a retry succeed when the
+            # device took the password but its answer was lost.
+            headers={"Authorization": aiohttp.encode_basic_auth("", password)},
             json={"password": password, "current_password": password},
             ssl=ssl_for_fingerprint(cert_sha256),
             timeout=aiohttp.ClientTimeout(total=15),

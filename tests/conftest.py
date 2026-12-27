@@ -143,6 +143,8 @@ class FakeDevice:
         return web.json_response({"password_set": self.password is not None})
 
     async def auth_password(self, request: web.Request) -> web.Response:
+        if not self._authorised(request):  # like the rest of the API, before the current password is looked at
+            return web.Response(status=401)
         body = await request.json()
         if self.password is not None and body.get("current_password") != self.password:
             return web.json_response({"error": "current password is incorrect"}, status=401)
