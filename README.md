@@ -58,15 +58,18 @@ configuration, restart Home Assistant, then do step 3.
 | :--- | :--- |
 | `custom_components/openmixpad/` | The integration |
 | `tests/` | Unit tests against a fake device (`tests/conftest.py`) |
-| `pytest.ini`, `ruff.toml` | Test and lint configuration |
+| `tests/ha_live/` | End-to-end check against a real Home Assistant and a real device (`scripts/ha.sh check`) |
+| `scripts/`, `docker/` | The tooling; Docker with Compose is the only prerequisite |
 
-From a checkout of the firmware repository, `scripts/test.sh ha` and `scripts/lint.sh` run the tests and ruff
-in a container that pins Home Assistant (through `pytest-homeassistant-custom-component`, see its
-`docker/Dockerfile.ha`), and `scripts/ha.sh` runs a real Home Assistant with this integration mounted, to try it
-against a real device. On its own, with the same pinned versions installed, `pytest` and
-`ruff check . && ruff format --check .` from this directory do the same.
+| Script | What it does |
+| :--- | :--- |
+| `scripts/test.sh` | The unit tests, in a container that pins Home Assistant (through `pytest-homeassistant-custom-component`, see `docker/Dockerfile`). |
+| `scripts/lint.sh` | `ruff`; `--fix` formats. |
+| `scripts/ha.sh` | A throwaway Home Assistant on this PC with the integration mounted (`up`, `down`, `restart`, `logs`, `reset`), and `check --device IP`, which adds your device to it and exercises it. |
 
-Commit a change here first, then commit the new submodule pointer in the firmware repository.
+CI runs the tests and lint on every push. How the integration behaves on the device's side (the API it uses, the
+association, the sensors) is described in the firmware's
+[`web_api_and_ha_integration.md`](https://github.com/bennydiamond/openmixpad-fw-d1/blob/main/docs/architecture/web_api_and_ha_integration.md).
 
 ## License
 

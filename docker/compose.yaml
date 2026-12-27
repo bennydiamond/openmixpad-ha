@@ -1,0 +1,41 @@
+# Containers for development. Use the scripts in scripts/, which export the OPENMIXPAD_* variables below.
+name: openmixpad-ha
+
+services:
+  # Tests and lint. It needs only the repository.
+  tools:
+    image: openmixpad-ha-tools:local
+    build:
+      context: .
+      args:
+        DOCKERFILE_HASH: ${OPENMIXPAD_IMAGE_HASH:-unknown}
+    user: "${OPENMIXPAD_UID}:${OPENMIXPAD_GID}"
+    working_dir: ${OPENMIXPAD_ROOT}
+    volumes:
+      - ${OPENMIXPAD_ROOT}:${OPENMIXPAD_ROOT}
+      - home:/home/dev
+    # Host network: tests/ha_live talks to the dev Home Assistant and a real device by IP.
+    network_mode: host
+    init: true
+
+  # A real Home Assistant on this PC (http://localhost:8123) to try the integration against a real device,
+  # started by scripts/ha.sh. Keep the version equal to the one the test harness pins (Dockerfile:
+  # pytest-homeassistant-custom-component 0.13.375 -> homeassistant 2026.10.4). Its config lives in a named
+  # volume, so nothing lands in the repository; the integration is mounted read-only, so edits show after a
+  # restart. The container and volume names are the ones the firmware repository's UI test tools use.
+  ha-dev:
+    image: ghcr.io/home-assistant/home-assistant:2026.10.4
+    container_name: mixpad-ha-dev-1
+    volumes:
+      - ha-dev-config:/config
+      - ${OPENMIXPAD_ROOT}/custom_components/openmixpad:/config/custom_components/openmixpad:ro
+    environment:
+      TZ: ${TZ:-UTC}
+    network_mode: host
+    restart: "no"
+
+volumes:
+  home:
+    name: openmixpad-ha-home
+  ha-dev-config:
+    name: mixpad-ha-dev-config
