@@ -209,3 +209,32 @@ async def test_made_up_names_share_one_record(hass: HomeAssistant, device: FakeD
     assert not calls
     limiter = entry.runtime_data.on_action_request.__self__._limiter
     assert set(limiter._requests) == {("", ""), ("switch.fan", "")}
+
+
+async def test_notification_buttons_are_limited(
+    hass: HomeAssistant, device: FakeDevice, entry, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(action_limiter, "MIN_INTERVAL", 0.02)
+    await _setup(hass, entry)
+    events: list[dict[str, Any]] = []
+    hass.bus.async_listen("openmixpad_notification_action", lambda e: events.append(e.data))
+
+    # Three taps in a row on three notifications: all arrive, in order.
+    for i in range(3):
+        await device.push("ha_notification_action", {"tag": f"t{i}", "action": "ack", "severity": "normal"})
+    await asyncio.sleep(0.1)
+    await settle(hass)
+    assert [e["tag"] for e in events] == ["t0", "t1", "t2"]
+
+    # A flood under made-up names does not get around the limit, and does not keep the device from dismissing.
+    for i in range(500):
+        await device.push("ha_notification_action", {"tag": f"x{i}", "action": f"a{i}", "severity": "normal"})
+    await asyncio.sleep(0.2)
+    await settle(hass)
+    assert len(events) <= action_limiter.MAX_PRESSES
+    assert "press on its notifications more than" in caplog.text
+    n = len(events)
+    await device.push("ha_notification_action", {"tag": "smoke", "action": "dismiss", "severity": "critical"})
+    await settle(hass)
+    assert len(events) == n + 1
+    assert hass.states.get("event.kitchen_notification").attributes["tag"] == "smoke"

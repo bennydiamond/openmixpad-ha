@@ -29,6 +29,7 @@ Only what you choose in **Controllable entities**, and not without limit, in cas
 
 - Actions on the same entity are at least 0.2 s apart. Faster ones wait their turn, so quick taps and sliders still end where you left them.
 - The same action on the same entity is refused after 40 requests in 30 s (100 for sliders and volume buttons), until the device slows down. Home Assistant's log says so once.
+- The buttons of the notifications, which can start automations, have the same limits, all notifications together.
 
 ## Firmware updates
 
@@ -72,7 +73,11 @@ configuration, restart Home Assistant, then do step 3.
 | :--- | :--- |
 | `scripts/test.sh` | The unit tests, in a container that pins Home Assistant (through `pytest-homeassistant-custom-component`, see `docker/Dockerfile`). |
 | `scripts/lint.sh` | `ruff`; `--fix` formats. |
+| `scripts/release-notes.sh` | The notes of a release: its commits, and the link to the whole difference. |
 | `scripts/ha.sh` | A throwaway Home Assistant on this PC with the integration mounted (`up`, `down`, `restart`, `logs`, `reset`), and `check --device IP`, which adds your device to it and exercises it. |
+
+To release, set the version in `manifest.json`, commit, and push the tag (`v0.6.1`): CI runs the tests and lint, then
+publishes the release.
 
 CI runs the tests and lint on every push. How the integration behaves on the device's side (the API it uses, the
 association, the sensors) is described in the firmware's

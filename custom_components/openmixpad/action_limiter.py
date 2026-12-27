@@ -35,6 +35,7 @@ _EACH_COUNTS = frozenset(
     {
         "toggle",
         "press",
+        "dismiss",
         "trigger",
         "increment",
         "decrement",

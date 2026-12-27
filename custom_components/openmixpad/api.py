@@ -12,6 +12,7 @@ from typing import Any
 
 import aiohttp
 
+from .action_limiter import ActionLimiter
 from .const import (
     COMMAND_TIMEOUT,
     HEARTBEAT_INTERVAL,
@@ -184,6 +185,9 @@ class MixpadClient:
         self.on_action_request: Callable[[dict[str, Any]], None] | None = None
         self.on_notification_action: Callable[[dict[str, Any]], None] | None = None
         self._notification_listeners: list[Callable[[dict[str, Any]], None]] = []
+        # The buttons of the notifications can start automations. All of them count together: the device chooses the
+        # tags and names it sends. It waits for no answer, so one that is refused is only dropped.
+        self._notification_limiter = ActionLimiter(self._on_notification, lambda _data: None, lambda _data: None)
         self.on_token_received: Callable[[str], None] | None = None
         # The name of the Home Assistant that has the device, when it is not this one.
         self.association_conflict: str | None = None
@@ -306,6 +310,7 @@ class MixpadClient:
             _LOGGER.debug("MixPad %s: could not check the association: %s", self.host, err)
 
     async def async_stop(self) -> None:
+        self._notification_limiter.stop()
         for background in list(self._background):
             background.cancel()
         task, self._task = self._task, None
@@ -328,6 +333,12 @@ class MixpadClient:
         """Call listener(payload) for every notification action or dismissal."""
         self._notification_listeners.append(listener)
         return lambda: self._notification_listeners.remove(listener)
+
+    def _on_notification(self, data: dict[str, Any]) -> None:
+        if self.on_notification_action:
+            self.on_notification_action(data)
+        for listener in list(self._notification_listeners):
+            listener(data)
 
     def _notify(self) -> None:
         for listener in list(self._listeners):
@@ -444,10 +455,8 @@ class MixpadClient:
             return
         if kind == "ha_notification_action":
             if isinstance(data, dict):
-                if self.on_notification_action:
-                    self.on_notification_action(data)
-                for listener in list(self._notification_listeners):
-                    listener(data)
+                kind = "dismiss" if data.get("action") == "dismiss" else "press"
+                self._notification_limiter.submit("its notifications", kind, frozenset(), data)
             return
         if not isinstance(data, dict):
             return
