@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import aiohttp
@@ -181,3 +182,26 @@ async def test_release_notes_warn_about_power(hass, device, entry, github, hass_
     notes = (await client.receive_json())["result"]
     assert "remove power" in notes
     assert notes.endswith("What changed")
+
+
+async def test_beta_releases_follow_the_device_setting(hass, device, entry, github):
+    github.version = "2026.12.2"
+    github.beta_version = "2026.12.3-beta.1"
+    entity_id = await setup(hass, device, entry, "2026.12.2")
+    assert hass.states.get(entity_id).state == "off"
+
+    for setting, latest, state in (("true", "2026.12.3-beta.1", "on"), ("false", "2026.12.2", "off")):
+        device.state.setdefault("config", {})["system"] = {"update_beta": setting}
+        await device.drop()
+        for _ in range(100):
+            if hass.states.get(entity_id).attributes.get("latest_version") == latest:
+                break
+            await asyncio.sleep(0.05)
+        assert hass.states.get(entity_id).attributes["latest_version"] == latest
+        assert hass.states.get(entity_id).state == state
+
+
+async def test_a_beta_is_older_than_its_release(hass, device, entry, github):
+    github.version = "2026.12.3"
+    entity = hass.states.get(await setup(hass, device, entry, "2026.12.3-rc.1"))
+    assert entity.state == "on"

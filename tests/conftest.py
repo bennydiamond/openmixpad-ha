@@ -277,14 +277,16 @@ class FakeGitHub:
         self.error: Exception | None = None
         self.installable = True
         self.tokens: list[str] = []
+        self.beta_version: str | None = None
 
-    async def fetch(self, session, token: str) -> update.Release:
+    async def fetch(self, session, token: str, beta: bool = False) -> update.Release:
         self.tokens.append(token)
+        version = self.beta_version if beta and self.beta_version else self.version
         if self.error:
             raise self.error
-        url = f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/tag/{self.version}"
-        manifest = self.manifest_url(self.version) if self.installable else ""
-        return update.Release(self.version, url, "What changed", self.published, manifest)
+        url = f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/tag/{version}"
+        manifest = self.manifest_url(version) if self.installable else ""
+        return update.Release(version, url, "What changed", self.published, manifest)
 
     def manifest_url(self, version: str) -> str:
         return f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/download/{version}/{version}.json"

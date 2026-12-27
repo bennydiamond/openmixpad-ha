@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiohttp
+from awesomeversion import AwesomeVersion
 from homeassistant.components.update import UpdateDeviceClass, UpdateEntity, UpdateEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -57,17 +58,24 @@ class Release:
     manifest_url: str = ""
 
 
-async def async_fetch_latest_release(session: aiohttp.ClientSession, token: str) -> Release:
+async def async_fetch_latest_release(session: aiohttp.ClientSession, token: str, beta: bool = False) -> Release:
+    """The newest stable release, or with `beta` the highest version, pre-releases included."""
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    path = "releases?per_page=30" if beta else "releases/latest"
     async with session.get(
-        f"https://api.github.com/repos/{FIRMWARE_REPOSITORY}/releases/latest",
+        f"https://api.github.com/repos/{FIRMWARE_REPOSITORY}/{path}",
         headers=headers,
         timeout=aiohttp.ClientTimeout(total=20),
     ) as response:
         response.raise_for_status()
         data = await response.json()
+    if beta:
+        published = [release for release in data if not release.get("draft")]
+        if not published:
+            raise ValueError("no release published")
+        data = max(published, key=lambda release: AwesomeVersion(release["tag_name"]))
     manifest = f"openmixpad-{data['tag_name']}-{_PROFILE}.json"
     return Release(
         version=data["tag_name"],
@@ -97,6 +105,7 @@ class MixpadFirmwareUpdate(MixpadEntity, UpdateEntity):
         self._entry = entry
         self._token: str = entry.options.get(CONF_GITHUB_TOKEN, "")
         self._release: Release | None = None
+        self._beta = False
         self._failed = False
 
     @property
@@ -184,10 +193,17 @@ class MixpadFirmwareUpdate(MixpadEntity, UpdateEntity):
         except TimeoutError as err:
             raise MixpadError(f"not finished after {INSTALL_TIMEOUT / 60:.0f} minutes (last step: {phase})") from err
 
+    @property
+    def _follows_beta(self) -> bool:
+        """The device's own setting; firmware without it follows stable releases."""
+        return self.client.config("system", "update_beta") == "true"
+
     async def async_update(self) -> None:
+        self._beta = self._follows_beta
         self._token = self._entry.options.get(CONF_GITHUB_TOKEN, "")
         try:
-            self._release = await async_fetch_latest_release(async_get_clientsession(self.hass), self._token)
+            session = async_get_clientsession(self.hass)
+            self._release = await async_fetch_latest_release(session, self._token, self._beta)
             self._failed = False
         except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as err:
             # The last release seen stays. Warn once, not at every check.
@@ -215,4 +231,9 @@ class MixpadFirmwareUpdate(MixpadEntity, UpdateEntity):
         device = registry.async_get(self.device_entry.id) if self.device_entry else None
         if device and self.installed_version and device.sw_version != self.installed_version:
             registry.async_update_device(device.id, sw_version=self.installed_version)
+        if self._follows_beta != self._beta:
+            # Forget the release seen under the other setting, so a beta is not left on offer once turned off.
+            self._beta = self._follows_beta
+            self._release = None
+            self.async_schedule_update_ha_state(True)
         self.async_write_ha_state()
