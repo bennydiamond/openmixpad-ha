@@ -1,17 +1,19 @@
 """Firmware update: the version on the device against the latest release of the firmware on GitHub.
 
-Installing hands the release's metadata file to the device, which downloads and applies the package itself, as its
-web console does.
+Installing downloads the release's package here and uploads it to the device, which then applies it. The device needs
+no internet access for it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urljoin
 
 import aiohttp
 from awesomeversion import AwesomeVersion
@@ -88,6 +90,21 @@ async def async_fetch_latest_release(session: aiohttp.ClientSession, token: str,
     )
 
 
+async def async_download_package(session: aiohttp.ClientSession, manifest_url: str) -> bytes:
+    """The package a release's metadata file names, checked against the SHA-256 it gives."""
+    timeout = aiohttp.ClientTimeout(total=600)
+    async with session.get(manifest_url, timeout=timeout) as response:
+        response.raise_for_status()
+        manifest = await response.json(content_type=None)
+    expected = str(manifest["package_sha256"]).lower()
+    async with session.get(urljoin(manifest_url, manifest["package_url"]), timeout=timeout) as response:
+        response.raise_for_status()
+        package = await response.read()
+    if hashlib.sha256(package).hexdigest() != expected:
+        raise ValueError("the downloaded package does not match its SHA-256")
+    return package
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MixpadConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -156,8 +173,12 @@ class MixpadFirmwareUpdate(MixpadEntity, UpdateEntity):
         self._attr_update_percentage = None
         self.async_write_ha_state()
         try:
-            await self.client.async_request("POST", "/api/update/check", {"url": release.manifest_url})
-            await self.client.async_request("POST", "/api/update/install", {"source": "url"})
+            try:
+                package = await async_download_package(async_get_clientsession(self.hass), release.manifest_url)
+            except (aiohttp.ClientError, TimeoutError, KeyError, TypeError, ValueError) as err:
+                raise MixpadError(f"Home Assistant could not download it: {str(err) or type(err).__name__}") from err
+            await self.client.async_upload_package(package)
+            await self.client.async_request("POST", "/api/update/install", {"source": "upload"})
             await self._async_follow_install(release.version)
         except MixpadError as err:
             raise HomeAssistantError(f"The device could not install {release.version}: {err}") from err

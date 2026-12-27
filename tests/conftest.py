@@ -199,7 +199,7 @@ class FakeDevice:
         app.router.add_get("/api/info", self.info)
         app.router.add_get("/api/ws", self.ws)
         app.router.add_post("/api/ha/dissociate", self.dissociate)
-        app.router.add_post("/api/update/check", self.update_post)
+        app.router.add_post("/api/update/upload", self.update_upload)
         app.router.add_post("/api/update/install", self.update_post)
         app.router.add_get("/api/update/status", self.update_status)
         self.server = TestServer(app, host="127.0.0.1")
@@ -235,6 +235,15 @@ class FakeDevice:
         self.sockets = [ws for ws in self.sockets if not ws.closed]
         for ws in self.sockets:
             await ws.send_json({"type": frame_type, "data": data})
+
+    async def update_upload(self, request: web.Request) -> web.Response:
+        if not self._authorised(request):
+            return web.Response(status=401)
+        if self.update_refusal:
+            return web.json_response({"error": self.update_refusal}, status=400)
+        package = (await request.post())["package"].file.read()
+        self.update_calls.append(("/api/update/upload", package.decode()))
+        return web.json_response({"available": True})
 
     async def drop(self) -> None:
         for ws in self.sockets:
@@ -278,6 +287,7 @@ class FakeGitHub:
         self.installable = True
         self.tokens: list[str] = []
         self.beta_version: str | None = None
+        self.download_error: Exception | None = None
 
     async def fetch(self, session, token: str, beta: bool = False) -> update.Release:
         self.tokens.append(token)
@@ -288,6 +298,11 @@ class FakeGitHub:
         manifest = self.manifest_url(version) if self.installable else ""
         return update.Release(version, url, "What changed", self.published, manifest)
 
+    async def download(self, session, manifest_url: str) -> bytes:
+        if self.download_error:
+            raise self.download_error
+        return f"package of {manifest_url}".encode()
+
     def manifest_url(self, version: str) -> str:
         return f"https://github.com/{const.FIRMWARE_REPOSITORY}/releases/download/{version}/{version}.json"
 
@@ -297,6 +312,7 @@ def github(monkeypatch) -> FakeGitHub:
     """No test reaches GitHub."""
     fake = FakeGitHub()
     monkeypatch.setattr(update, "async_fetch_latest_release", fake.fetch)
+    monkeypatch.setattr(update, "async_download_package", fake.download)
     return fake
 
 

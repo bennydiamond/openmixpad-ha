@@ -175,6 +175,25 @@ class MixpadClient:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise MixpadError(str(err) or type(err).__name__) from err
 
+    async def async_upload_package(self, package: bytes) -> dict[str, Any]:
+        """Hand the device an update package; it verifies and stages it, and installs nothing yet."""
+        form = aiohttp.FormData()
+        form.add_field("package", package, filename="mixpad-update.tar.gz", content_type="application/gzip")
+        try:
+            async with self._session.post(
+                f"{self.web_url}/api/update/upload",
+                data=form,
+                headers=self._headers or None,
+                ssl=ssl_for_fingerprint(self._cert_sha256),
+                timeout=aiohttp.ClientTimeout(total=600),
+            ) as resp:
+                data = await resp.json(content_type=None)
+                if resp.status >= 400:
+                    raise MixpadError((data or {}).get("error") or f"HTTP {resp.status}")
+                return data or {}
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise MixpadError(str(err) or type(err).__name__) from err
+
     # -- lifecycle ---------------------------------------------------------------------------
 
     async def async_start(self, timeout: float) -> None:

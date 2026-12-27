@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from datetime import UTC, datetime
 
 import aiohttp
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -108,6 +111,38 @@ async def test_releases_not_readable(hass, device, entry, github, caplog):
     assert len(warnings) == 1
 
 
+_download = update.async_download_package
+
+
+@pytest.mark.parametrize("sha256", [hashlib.sha256(b"firmware").hexdigest(), "0" * 64])
+async def test_download_checks_the_sha256(sha256):
+    async def manifest(request):
+        return web.json_response({"package_url": "package.tar.gz", "package_sha256": sha256})
+
+    async def package(request):
+        return web.Response(body=b"firmware")
+
+    app = web.Application()
+    app.router.add_get("/release/full.json", manifest)
+    app.router.add_get("/release/package.tar.gz", package)
+    async with TestServer(app, host="127.0.0.1") as server, aiohttp.ClientSession() as session:
+        url = str(server.make_url("/release/full.json"))
+        if sha256.startswith("0" * 64):
+            with pytest.raises(ValueError, match="SHA-256"):
+                await _download(session, url)
+        else:
+            assert await _download(session, url) == b"firmware"
+
+
+async def test_nothing_is_uploaded_when_the_download_fails(hass, device, entry, github):
+    github.version = "2026.12.1"
+    entity_id = await setup(hass, device, entry, "2026.12.0")
+    github.download_error = ValueError("the downloaded package does not match its SHA-256")
+    with pytest.raises(HomeAssistantError, match="SHA-256"):
+        await install(hass, entity_id)
+    assert device.update_calls == []
+
+
 async def install(hass, entity_id: str) -> None:
     await hass.services.async_call("update", "install", {"entity_id": entity_id}, blocking=True)
 
@@ -132,8 +167,8 @@ async def test_install(hass, device, entry, github):
     await settle(hass)
 
     assert device.update_calls == [
-        ("/api/update/check", {"url": github.manifest_url("2026.12.1")}),
-        ("/api/update/install", {"source": "url"}),
+        ("/api/update/upload", f"package of {github.manifest_url('2026.12.1')}"),
+        ("/api/update/install", {"source": "upload"}),
     ]
     assert len(device.update_statuses) == 1  # followed to the end
     assert 40 in [state.attributes.get("update_percentage") for state in seen]
@@ -146,7 +181,7 @@ async def test_install(hass, device, entry, github):
 @pytest.mark.parametrize(
     ("refusal", "statuses", "message"),
     [
-        ("fetch release metadata: server returned 404", [{"phase": "idle"}], "server returned 404"),
+        ("not enough space", [{"phase": "idle"}], "not enough space"),
         ("", [{"phase": "failed", "error": "Downloaded archive SHA-256 mismatch"}], "SHA-256 mismatch"),
         ("", [{"phase": "downloading"}], "not finished"),
     ],
