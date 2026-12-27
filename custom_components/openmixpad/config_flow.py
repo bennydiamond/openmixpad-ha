@@ -12,7 +12,7 @@ from homeassistant.helpers import instance_id, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import auth_from
-from .api import MixpadAuthError, MixpadError, async_fetch_cert_sha256, async_get_info
+from .api import MixpadAuthError, MixpadError, MixpadInsecureError, async_fetch_cert_sha256, async_get_info
 from .const import (
     CONF_CERT_SHA256,
     CONF_CONTROLLABLE_ENTITIES,
@@ -88,6 +88,8 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             except MixpadAuthError:
                 errors["base"] = "invalid_auth"
+            except MixpadInsecureError:
+                errors["base"] = "insecure_connection"
             except MixpadError:
                 errors["base"] = "cannot_connect"
             else:

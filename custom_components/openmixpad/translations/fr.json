@@ -30,7 +30,8 @@
     },
     "error": {
       "cannot_connect": "Impossible de joindre un appareil OpenMixPad à cette adresse.",
-      "invalid_auth": "L'appareil a rejeté le nom d'utilisateur ou le mot de passe."
+      "invalid_auth": "L'appareil a rejeté le nom d'utilisateur ou le mot de passe.",
+      "insecure_connection": "L'appareil n'a pas offert de connexion sécurisée (HTTPS), donc rien ne lui a été envoyé. Vérifiez l'adresse et le port (443)."
     },
     "abort": {
       "already_configured": "Cet appareil OpenMixPad est déjà configuré.",

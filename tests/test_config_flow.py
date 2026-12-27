@@ -4,6 +4,7 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
+from custom_components.openmixpad import api, config_flow
 from custom_components.openmixpad.const import CONF_CONTROLLABLE_ENTITIES, CONF_EXPOSED_ENTITIES, DOMAIN
 
 from .conftest import DEVICE_ID, FakeDevice, settle
@@ -26,6 +27,23 @@ async def test_cannot_connect(hass: HomeAssistant) -> None:
     result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: 1})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_a_device_without_tls_never_gets_the_password(
+    hass: HomeAssistant, device: FakeDevice, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Someone in the way who breaks TLS must not make the flow fall back to HTTP."""
+    requests: list[str] = []
+
+    async def spy(*args, **kwargs):
+        requests.append("info")
+
+    monkeypatch.setattr(config_flow, "async_fetch_cert_sha256", api.async_fetch_cert_sha256)
+    monkeypatch.setattr(config_flow, "async_get_info", spy)
+    result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port, CONF_PASSWORD: "secret"})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "insecure_connection"}
+    assert requests == []
 
 
 async def test_invalid_auth_then_success(hass: HomeAssistant, device: FakeDevice) -> None:

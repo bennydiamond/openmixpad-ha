@@ -15,7 +15,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components import openmixpad as integration
-from custom_components.openmixpad import api, const, update
+from custom_components.openmixpad import api, config_flow, const, update
 
 DEVICE_ID = "mixpad_d1_84c8a08ae596"
 
@@ -260,6 +260,16 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 def allow_localhost_sockets(socket_enabled):
     """The fake device is a real server on 127.0.0.1, which the harness blocks by default."""
     yield
+
+
+@pytest.fixture(autouse=True)
+def plain_http_device(monkeypatch):
+    """The fake device speaks plain HTTP, which the config flow refuses from a real one."""
+
+    async def no_certificate(host: str, port: int) -> str:
+        return ""
+
+    monkeypatch.setattr(config_flow, "async_fetch_cert_sha256", no_certificate)
 
 
 @pytest.fixture(autouse=True)

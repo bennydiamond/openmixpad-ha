@@ -27,6 +27,10 @@ class MixpadError(Exception):
     """The device could not be reached or refused a command."""
 
 
+class MixpadInsecureError(MixpadError):
+    """The device did not answer with TLS, so nothing may be sent to it."""
+
+
 class MixpadAssociationError(MixpadError):
     """The device is associated with another Home Assistant."""
 
@@ -46,7 +50,8 @@ def ssl_for_fingerprint(cert_sha256: str) -> aiohttp.Fingerprint | bool:
 async def async_fetch_cert_sha256(host: str, port: int) -> str:
     """Perform a TLS handshake to fetch the device certificate's SHA-256 fingerprint (TOFU).
 
-    Returns "" if the target speaks plain HTTP (used by local test rigs).
+    Raises MixpadInsecureError when TLS fails: falling back to HTTP would send the console password in clear to
+    whoever answers at that address.
     """
     # Not ssl.create_default_context(): it reads the CA store from disk, which blocks the event loop.
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -54,14 +59,16 @@ async def async_fetch_cert_sha256(host: str, port: int) -> str:
     ctx.verify_mode = ssl.CERT_NONE
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ctx), timeout=5.0)
-    except ssl.SSLError:
-        return ""
+    except ssl.SSLError as err:
+        raise MixpadInsecureError(str(err)) from err
     except (OSError, TimeoutError) as err:
         raise MixpadError(str(err)) from err
     try:
         ssl_obj = writer.get_extra_info("ssl_object")
         der = ssl_obj.getpeercert(binary_form=True) if ssl_obj is not None else None
-        return hashlib.sha256(der).hexdigest() if der else ""
+        if not der:
+            raise MixpadInsecureError("no certificate")
+        return hashlib.sha256(der).hexdigest()
     finally:
         writer.close()
         with contextlib.suppress(Exception):
