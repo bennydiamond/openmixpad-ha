@@ -1,0 +1,32 @@
+name: Release
+
+# Pushing a tag such as v0.6.1 tests that commit and publishes it. A suffix (v0.7.0-beta.1) makes it a pre-release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is the version of the integration
+        run: test "v$(jq -r .version custom_components/openmixpad/manifest.json)" = "$GITHUB_REF_NAME"
+      - run: scripts/test.sh
+      - run: scripts/lint.sh
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=() skip='-'  # the notes of a stable release start at the last stable one
+          if [[ "$GITHUB_REF_NAME" = *-* ]]; then flags=(--prerelease --latest=false) skip='^$'; fi
+          previous="$(git -c versionsort.suffix=- tag --merged HEAD -l 'v*' --sort=-v:refname |
+            grep -vxF "$GITHUB_REF_NAME" | grep -v -e "$skip" | sed -n 1p)"
+          scripts/release-notes.sh "$GITHUB_REF_NAME" "$previous" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
