@@ -16,6 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from .action_limiter import ActionLimiter
 from .api import MixpadClient, MixpadError
 from .const import SUPPORTED_CONTROLLABLE_DOMAINS
 from .icons import EntityIcons
@@ -1550,6 +1551,44 @@ def extract_ui_entity_ids(config: dict[str, Any]) -> list[str]:
     return sorted(found)
 
 
+# The services a device may call, by domain, each with the parameters it may pass.
+_ALLOWED_SERVICES: dict[str, dict[str, frozenset[str]]] = {
+    "media_player": _MEDIA_PLAYER_ALLOWED_SERVICES,
+    "light": _LIGHT_ALLOWED_SERVICES,
+    "valve": _VALVE_ALLOWED_SERVICES,
+    "cover": _COVER_ALLOWED_SERVICES,
+    "fan": _FAN_ALLOWED_SERVICES,
+    "climate": _CLIMATE_ALLOWED_SERVICES,
+    "vacuum": _VACUUM_ALLOWED_SERVICES,
+    "lawn_mower": _LAWN_MOWER_ALLOWED_SERVICES,
+    "alarm_control_panel": _ALARM_ALLOWED_SERVICES,
+    "lock": _LOCK_ALLOWED_SERVICES,
+    "todo": _TODO_ALLOWED_SERVICES,
+    "timer": _TIMER_ALLOWED_SERVICES,
+    "counter": _COUNTER_ALLOWED_SERVICES,
+    "siren": _SIREN_ALLOWED_SERVICES,
+    "remote": _REMOTE_ALLOWED_SERVICES,
+    "update": _UPDATE_ALLOWED_SERVICES,
+    "number": _NUMBER_ALLOWED_SERVICES,
+    "input_number": _NUMBER_ALLOWED_SERVICES,
+    "select": _SELECT_ALLOWED_SERVICES,
+    "input_select": _SELECT_ALLOWED_SERVICES,
+    "date": _DATE_ALLOWED_SERVICES,
+    "time": _TIME_ALLOWED_SERVICES,
+    "datetime": _DATETIME_ALLOWED_SERVICES,
+    "input_datetime": _INPUT_DATETIME_ALLOWED_SERVICES,
+    "humidifier": _HUMIDIFIER_ALLOWED_SERVICES,
+    "water_heater": _WATER_HEATER_ALLOWED_SERVICES,
+    "switch": _TOGGLE_ALLOWED_SERVICES,
+    "input_boolean": _TOGGLE_ALLOWED_SERVICES,
+    "automation": _AUTOMATION_ALLOWED_SERVICES,
+    "button": _BUTTON_ALLOWED_SERVICES,
+    "input_button": _BUTTON_ALLOWED_SERVICES,
+    "scene": _SCENE_ALLOWED_SERVICES,
+    "script": _SCRIPT_ALLOWED_SERVICES,
+}
+
+
 class WidgetEntitySync:
     """Maintains entity catalog sync and live state subscriptions for MixPad widgets."""
 
@@ -1578,6 +1617,8 @@ class WidgetEntitySync:
         self._icons = EntityIcons(hass)
         self._unsub_config: Any = None
         self._language_pushed = ""
+        self._limiter = ActionLimiter(self._run_action, self._on_action_replaced, self._on_action_refused)
+        self._refusing = False
 
     @staticmethod
     def _normalize_ids(entities: Iterable[str]) -> frozenset[str]:
@@ -1642,10 +1683,46 @@ class WidgetEntitySync:
         self._client.on_entities_request = None
         self._client.on_stream_request = None
         self._client.on_action_request = None
+        self._limiter.stop()
 
     @callback
     def _on_action_request(self, payload: dict[str, Any]) -> None:
+        entity_id = str(payload.get("entity_id") or "").strip()
+        service = str(payload.get("service") or "").strip()
+        # What is going to be rejected shares one record, so that made-up names cannot fill the memory.
+        parameters: frozenset[str] = frozenset()
+        if entity_id not in self._controllable_ids:
+            entity_id = service = ""
+        elif (allowed := _ALLOWED_SERVICES[entity_id.split(".", 1)[0]].get(service)) is None:
+            service = ""
+        else:
+            parameters = allowed
+        data = payload.get("data")
+        sets = parameters.intersection(data) if isinstance(data, dict) else frozenset()
+        self._limiter.submit(entity_id, service, sets, payload)
+
+    @callback
+    def _run_action(self, payload: dict[str, Any]) -> None:
         self._hass.async_create_task(self._async_handle_action(payload))
+
+    @callback
+    def _on_action_replaced(self, payload: dict[str, Any]) -> None:
+        """A newer action took its place: that is not a failure to show on the device."""
+        self._hass.async_create_task(self._send_action_result(str(payload.get("req_id") or "").strip(), True))
+
+    @callback
+    def _on_action_refused(self, payload: dict[str, Any]) -> None:
+        # One answer at a time, or a flood of requests would become a flood of answers. The device takes no answer as a
+        # refusal.
+        if not self._refusing:
+            self._refusing = True
+            self._hass.async_create_task(self._async_send_refusal(str(payload.get("req_id") or "").strip()))
+
+    async def _async_send_refusal(self, req_id: str) -> None:
+        try:
+            await self._send_action_result(req_id, False, "too many actions, try again shortly")
+        finally:
+            self._refusing = False
 
     async def _async_handle_action(self, payload: dict[str, Any]) -> None:
         """Validate and dispatch an interactive widget service call against Home Assistant."""
@@ -1673,66 +1750,7 @@ class WidgetEntitySync:
             await self._send_action_result(req_id, False, f"entity {entity_id} is not in controllable_entities")
             return
 
-        if domain == "media_player":
-            allowed_services = _MEDIA_PLAYER_ALLOWED_SERVICES
-        elif domain == "light":
-            allowed_services = _LIGHT_ALLOWED_SERVICES
-        elif domain == "valve":
-            allowed_services = _VALVE_ALLOWED_SERVICES
-        elif domain == "cover":
-            allowed_services = _COVER_ALLOWED_SERVICES
-        elif domain == "fan":
-            allowed_services = _FAN_ALLOWED_SERVICES
-        elif domain == "climate":
-            allowed_services = _CLIMATE_ALLOWED_SERVICES
-        elif domain == "vacuum":
-            allowed_services = _VACUUM_ALLOWED_SERVICES
-        elif domain == "lawn_mower":
-            allowed_services = _LAWN_MOWER_ALLOWED_SERVICES
-        elif domain == "alarm_control_panel":
-            allowed_services = _ALARM_ALLOWED_SERVICES
-        elif domain == "lock":
-            allowed_services = _LOCK_ALLOWED_SERVICES
-        elif domain == "todo":
-            allowed_services = _TODO_ALLOWED_SERVICES
-        elif domain == "timer":
-            allowed_services = _TIMER_ALLOWED_SERVICES
-        elif domain == "counter":
-            allowed_services = _COUNTER_ALLOWED_SERVICES
-        elif domain == "siren":
-            allowed_services = _SIREN_ALLOWED_SERVICES
-        elif domain == "remote":
-            allowed_services = _REMOTE_ALLOWED_SERVICES
-        elif domain == "update":
-            allowed_services = _UPDATE_ALLOWED_SERVICES
-        elif domain in ("number", "input_number"):
-            allowed_services = _NUMBER_ALLOWED_SERVICES
-        elif domain in ("select", "input_select"):
-            allowed_services = _SELECT_ALLOWED_SERVICES
-        elif domain == "date":
-            allowed_services = _DATE_ALLOWED_SERVICES
-        elif domain == "time":
-            allowed_services = _TIME_ALLOWED_SERVICES
-        elif domain == "datetime":
-            allowed_services = _DATETIME_ALLOWED_SERVICES
-        elif domain == "input_datetime":
-            allowed_services = _INPUT_DATETIME_ALLOWED_SERVICES
-        elif domain == "humidifier":
-            allowed_services = _HUMIDIFIER_ALLOWED_SERVICES
-        elif domain == "water_heater":
-            allowed_services = _WATER_HEATER_ALLOWED_SERVICES
-        elif domain in ("switch", "input_boolean"):
-            allowed_services = _TOGGLE_ALLOWED_SERVICES
-        elif domain == "automation":
-            allowed_services = _AUTOMATION_ALLOWED_SERVICES
-        elif domain in ("button", "input_button"):
-            allowed_services = _BUTTON_ALLOWED_SERVICES
-        elif domain == "scene":
-            allowed_services = _SCENE_ALLOWED_SERVICES
-        elif domain == "script":
-            allowed_services = _SCRIPT_ALLOWED_SERVICES
-        else:
-            allowed_services = None
+        allowed_services = _ALLOWED_SERVICES.get(domain)
         if allowed_services is None or service not in allowed_services:
             _LOGGER.warning(
                 "Rejected ha_action service %s.%s for %s (data=%s)",

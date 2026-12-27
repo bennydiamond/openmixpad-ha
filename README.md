@@ -23,6 +23,13 @@ contract it speaks and the sensor reporting policy are in its
 
 By default nothing is: you choose the entities in **Entities to expose** (Reconfigure or Configure). Whatever you choose can be read on the device's screen and in its web console, so keep secrets out of the list. A `text` entity in `password` mode is the usual trap: the mode only makes Home Assistant's own forms show dots, the value is still plain text, the device's web console shows it in clear, and the screen reveals it on a long press. Location (latitude, longitude and the like) is never sent. The details are in the firmware repository's documentation (`secure_communication.md`, section 4).
 
+## What the device may do
+
+Only what you choose in **Controllable entities**, and not without limit, in case a device is ever hijacked:
+
+- Actions on the same entity are at least 0.2 s apart. Faster ones wait their turn, so quick taps and sliders still end where you left them.
+- The same action on the same entity is refused after 40 requests in 30 s (100 for sliders and volume buttons), until the device slows down. Home Assistant's log says so once.
+
 ## Firmware updates
 
 The **Firmware** update entity compares the version on the device with the latest release of the [firmware](https://github.com/bennydiamond/openmixpad-fw-d1), every three hours. **Install** downloads the release's `full` package in Home Assistant, checks its SHA-256, uploads it to the device and installs it; the device then restarts, so do not cut its power while it runs. **The device needs no internet access for this**, so a MixPad that you block from the internet can still be updated. `homeassistant.update_entity` checks at once.
