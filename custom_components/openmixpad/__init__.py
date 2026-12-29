@@ -6,16 +6,16 @@ import logging
 
 import aiohttp
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import instance_id, service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import MixpadAssociationError, MixpadClient, MixpadError, ssl_for_fingerprint
+from .api import MixpadAssociationError, MixpadAuthError, MixpadClient, MixpadError, ssl_for_fingerprint
 from .const import (
     CONF_CERT_SHA256,
     CONF_CONTROLLABLE_ENTITIES,
@@ -26,6 +26,7 @@ from .const import (
 )
 from .entity import dimmer_mode
 from .mdi import async_load_mdi_paths
+from .offline import async_clear_offline, async_mark_offline
 from .widget_sync import WidgetEntitySync
 
 PLATFORMS = [
@@ -218,11 +219,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
     try:
         await client.async_start(FIRST_STATE_TIMEOUT)
     except MixpadAssociationError as err:
+        async_clear_offline(hass, entry)
         raise ConfigEntryError(
             f"The device at {entry.data[CONF_HOST]} is associated with another Home Assistant ({err}). "
             "Remove the association in the device's web console (Home Assistant), then reload this entry."
         ) from err
+    except MixpadAuthError as err:
+        async_clear_offline(hass, entry)
+        raise ConfigEntryAuthFailed(f"MixPad at {entry.data[CONF_HOST]}: {err}") from err
     except MixpadError as err:
+        async_mark_offline(hass, entry)
         raise ConfigEntryNotReady(f"MixPad at {entry.data[CONF_HOST]} not reachable: {err}") from err
     entry.runtime_data = client
 
@@ -259,6 +265,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bo
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     entry.async_on_unload(client.async_stop)
+
+    def _auth_failed() -> None:
+        async_clear_offline(hass, entry)  # it answers, so it is not offline
+        entry.async_start_reauth(hass)
+
+    client.on_auth_failed = _auth_failed
+
+    def _connected() -> None:
+        async_clear_offline(hass, entry)
+        for flow in list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})):
+            hass.config_entries.flow.async_abort(flow["flow_id"])
+
+    was_connected = True
+    _connected()
+
+    def _connection_changed() -> None:
+        nonlocal was_connected
+        if client.connected == was_connected:
+            return
+        was_connected = client.connected
+        if was_connected:
+            _connected()
+        else:
+            async_mark_offline(hass, entry)
+
+    # Added after client.async_stop, so removed before it: an unload is not a lost connection.
+    entry.async_on_unload(client.add_listener(_connection_changed))
     _register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -291,6 +324,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> N
     Best effort: a device that is off cannot be told, and keeps the association until the user removes it in its web
     console (which warns that Home Assistant is not connected, and lets the user insist).
     """
+    async_clear_offline(hass, entry)
     host, port = entry.data[CONF_HOST], entry.data[CONF_PORT]
     cert_sha256 = entry.data.get(CONF_CERT_SHA256, "")
     ha_token = entry.data.get(CONF_HA_TOKEN, "")
