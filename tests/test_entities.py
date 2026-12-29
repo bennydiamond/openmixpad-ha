@@ -31,7 +31,7 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert hass.states.get("sensor.kitchen_cpu_load_1m").state == "0.42"
     assert hass.states.get("sensor.kitchen_cpu_load_5m").state == "0.35"
     assert hass.states.get("sensor.kitchen_cpu_load_15m").state == "0.28"
-    assert hass.states.get("binary_sensor.kitchen_relay") is None
+    assert hass.states.get("binary_sensor.kitchen_output") is None
     assert hass.states.get("sensor.kitchen_conduction") is None
     assert hass.states.get("binary_sensor.kitchen_fault").state == STATE_OFF
     assert hass.states.get("number.kitchen_hold_time").state == "400.0"
@@ -46,8 +46,10 @@ async def test_states_from_first_frame(hass: HomeAssistant, device: FakeDevice, 
     assert hass.states.get("number.kitchen_auto_return_timeout").state == "30.0"
     assert hass.states.get("number.kitchen_double_press_on_brightness").state == "100.0"
     assert reg.async_get("switch.kitchen_auto_return_to_main_page").entity_category is EntityCategory.CONFIG
-    assert reg.async_get("binary_sensor.kitchen_relay").entity_category is EntityCategory.DIAGNOSTIC
-    assert reg.async_get("binary_sensor.kitchen_relay").disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert reg.async_get("binary_sensor.kitchen_output").entity_category is EntityCategory.DIAGNOSTIC
+    assert reg.async_get("binary_sensor.kitchen_output").disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    # The unique id keeps the old name, so that an existing installation keeps its entity.
+    assert reg.async_get("binary_sensor.kitchen_output").unique_id.endswith("_relay")
     assert reg.async_get("sensor.kitchen_conduction").entity_category is EntityCategory.DIAGNOSTIC
     assert reg.async_get("sensor.kitchen_conduction").disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert reg.async_get("sensor.kitchen_free_memory").entity_category is EntityCategory.DIAGNOSTIC

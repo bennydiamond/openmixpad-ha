@@ -93,7 +93,7 @@
         "name": "Microphone coupé"
       },
       "relay": {
-        "name": "Relais"
+        "name": "Sortie"
       },
       "fault": {
         "name": "Défaut"

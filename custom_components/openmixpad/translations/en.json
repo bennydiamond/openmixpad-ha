@@ -93,7 +93,7 @@
         "name": "Microphone muted"
       },
       "relay": {
-        "name": "Relay"
+        "name": "Output"
       },
       "fault": {
         "name": "Fault"
