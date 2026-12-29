@@ -324,12 +324,10 @@ class FakeGitHub:
         self.published = datetime(2026, 11, 1, tzinfo=UTC)
         self.error: Exception | None = None
         self.installable = True
-        self.tokens: list[str] = []
         self.beta_version: str | None = None
         self.download_error: Exception | None = None
 
-    async def fetch(self, session, token: str, beta: bool = False) -> update.Release:
-        self.tokens.append(token)
+    async def fetch(self, session, beta: bool = False) -> update.Release:
         version = self.beta_version if beta and self.beta_version else self.version
         if self.error:
             raise self.error

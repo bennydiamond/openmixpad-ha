@@ -193,7 +193,7 @@ async def test_reconfigure_updates_exposed_entities(hass: HomeAssistant, device:
     assert entry.options[CONF_CONTROLLABLE_ENTITIES] == ["media_player.tv"]
     assert [e["entity_id"] for e in device.ha_entities_pushes[-1]] == ["media_player.tv", "sensor.living_temp"]
 
-    # The options flow updates both allowlists live as well, then asks for the GitHub token.
+    # The options flow updates both allowlists live as well.
     opt_result = await hass.config_entries.options.async_init(entry.entry_id)
     assert opt_result["type"] is FlowResultType.FORM
     assert opt_result["step_id"] == "init"
@@ -203,8 +203,6 @@ async def test_reconfigure_updates_exposed_entities(hass: HomeAssistant, device:
     opt_result = await hass.config_entries.options.async_configure(
         opt_result["flow_id"], {CONF_CONTROLLABLE_ENTITIES: []}
     )
-    assert opt_result["step_id"] == "updates"
-    opt_result = await hass.config_entries.options.async_configure(opt_result["flow_id"], {})
     assert opt_result["type"] is FlowResultType.CREATE_ENTRY
     await settle(hass)
 

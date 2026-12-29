@@ -37,8 +37,6 @@ The **Firmware** update entity compares the version on the device with the lates
 
 Beta and release candidate versions are offered only when **Enable beta update channel** is on in the device's web console (**Software Update**; off by default). Turning it off never downgrades: the device is offered the next stable release newer than what it runs.
 
-While the firmware repository is private, the entity stays *Unknown* until you give it a GitHub token: **Configure**, last step. Use a fine-grained personal access token limited to that repository, with read-only access to *Contents*.
-
 ## When the device cannot be reached
 
 A device that stays unreachable for 10 minutes appears in Home Assistant's **Repairs** (top of the Settings page), and leaves it when it is back. If its address or password changed, use **Reconfigure**: for a device that is not connected, it asks for the address and the password before the entities. A device that refuses both its association token and the saved password appears there at once, and asks for the password.
