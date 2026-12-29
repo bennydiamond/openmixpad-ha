@@ -63,8 +63,9 @@ async def test_the_flow_accepts_a_device_this_home_assistant_already_has(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port}
     )
-    assert result["step_id"] == "set_password"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    for step in ("set_password", "exposed", "controllable"):
+        assert result["step_id"] == step
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 

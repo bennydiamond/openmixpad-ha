@@ -21,13 +21,23 @@ async def _start(hass: HomeAssistant, **data):
     return await hass.config_entries.flow.async_configure(result["flow_id"], data)
 
 
+async def _skip_entities(hass: HomeAssistant, result):
+    """Go through the two entity steps without choosing anything."""
+    assert result["step_id"] == "exposed"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "controllable"
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+
 async def test_creates_entry(hass: HomeAssistant, device: FakeDevice) -> None:
     result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
     assert result["step_id"] == "set_password"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})  # the user wants no password
+    result = await _skip_entities(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert CONF_PASSWORD not in result["data"]
     assert device.password is None
+    assert result["options"] == {CONF_EXPOSED_ENTITIES: [], CONF_CONTROLLABLE_ENTITIES: []}
     assert result["title"] == "Kitchen"  # the device name from System & Time
     assert result["context"]["unique_id"] == DEVICE_ID
 
@@ -61,6 +71,7 @@ async def test_invalid_auth_then_success(hass: HomeAssistant, device: FakeDevice
     result = await _start(hass, **base)
     assert result["errors"] == {"base": "invalid_auth"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {**base, CONF_PASSWORD: "secret"})
+    result = await _skip_entities(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
@@ -76,6 +87,7 @@ async def test_sets_a_password_on_an_open_device(hass: HomeAssistant, device: Fa
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PASSWORD: password, CONF_CONFIRM_PASSWORD: password}
     )
+    result = await _skip_entities(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_PASSWORD] == device.password == password
     assert CONF_CONFIRM_PASSWORD not in result["data"]
@@ -90,6 +102,7 @@ async def test_retry_after_a_lost_password_answer(hass: HomeAssistant, device: F
     result = await hass.config_entries.flow.async_configure(result["flow_id"], both)
     assert result["errors"] == {"base": "cannot_connect"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], both)
+    result = await _skip_entities(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
@@ -108,7 +121,32 @@ async def test_no_password_step_when_the_device_has_one(hass: HomeAssistant, dev
     device.password = "secret"
     device.setup_mode = True
     result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
+    result = await _skip_entities(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_entities_chosen_while_adding_the_device(hass: HomeAssistant, device: FakeDevice) -> None:
+    hass.states.async_set("sensor.living_temp", "22.5")
+    hass.states.async_set("media_player.tv", "playing")
+    result = await _start(hass, **{CONF_HOST: "127.0.0.1", CONF_PORT: device.server.port})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EXPOSED_ENTITIES: ["sensor.living_temp"]}
+    )
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_CONTROLLABLE_ENTITIES: ["sensor.living_temp"]}
+        )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CONTROLLABLE_ENTITIES: ["media_player.tv"]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {
+        CONF_EXPOSED_ENTITIES: ["sensor.living_temp"],
+        CONF_CONTROLLABLE_ENTITIES: ["media_player.tv"],
+    }
+    await settle(hass)
+    assert [e["entity_id"] for e in device.ha_entities_pushes[-1]] == ["media_player.tv", "sensor.living_temp"]
 
 
 async def test_same_device_twice_aborts(hass: HomeAssistant, device: FakeDevice, entry) -> None:

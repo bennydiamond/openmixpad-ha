@@ -1,4 +1,4 @@
-"""Config flow: the device's address (and password, if its web console has one)."""
+"""Config flow: the device's address and password, then the entities it may read and control."""
 
 from __future__ import annotations
 
@@ -83,9 +83,10 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
-        # The device found by the first step, kept for the password step.
+        # The device found by the first step, kept for the steps that follow.
         self._title = ""
         self._entry_data: dict[str, Any] = {}
+        self._exposed: list[str] = []
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -131,7 +132,7 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._entry_data = entry_data
                 if not password_set:
                     return await self.async_step_set_password()
-                return self.async_create_entry(title=self._title, data=entry_data)
+                return await self.async_step_exposed()
 
         return self.async_show_form(
             step_id="user",
@@ -153,7 +154,7 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
             if password != user_input.get(CONF_CONFIRM_PASSWORD, ""):
                 errors["base"] = "password_mismatch"
             elif not password:
-                return self.async_create_entry(title=self._title, data=self._entry_data)
+                return await self.async_step_exposed()
             else:
                 try:
                     await async_set_password(
@@ -168,9 +169,8 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
                 except MixpadError:
                     errors["base"] = "cannot_connect"
                 else:
-                    return self.async_create_entry(
-                        title=self._title, data={**self._entry_data, CONF_PASSWORD: password}
-                    )
+                    self._entry_data[CONF_PASSWORD] = password
+                    return await self.async_step_exposed()
         field = selector.TextSelector(
             selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="new-password")
         )
@@ -179,6 +179,24 @@ class MixpadConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Optional(CONF_PASSWORD): field, vol.Optional(CONF_CONFIRM_PASSWORD): field}),
             errors=errors,
         )
+
+    async def async_step_exposed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._exposed = list(user_input.get(CONF_EXPOSED_ENTITIES, ()))
+            return await self.async_step_controllable()
+        return self.async_show_form(step_id="exposed", data_schema=_exposed_entities_schema(None))
+
+    async def async_step_controllable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title=self._title,
+                data=self._entry_data,
+                options={
+                    CONF_EXPOSED_ENTITIES: self._exposed,
+                    CONF_CONTROLLABLE_ENTITIES: _filter_controllable(user_input.get(CONF_CONTROLLABLE_ENTITIES, ())),
+                },
+            )
+        return self.async_show_form(step_id="controllable", data_schema=_controllable_entities_schema(None))
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()

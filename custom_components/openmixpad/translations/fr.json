@@ -21,9 +21,23 @@
           "confirm_password": "Confirmer le mot de passe"
         }
       },
+      "exposed": {
+        "title": "Entités en lecture seule (étape 1 sur 2)",
+        "description": "Sélectionnez les entités Home Assistant que vous voulez seulement afficher sur cet appareil OpenMixPad, en lecture seule : il montre leur état mais ne peut pas les contrôler.\n\nPour les entités que vous voulez utiliser pleinement sur l'appareil (état et contrôle), utilisez plutôt l'écran suivant.\n\nNe sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long. Vous pouvez laisser ce champ vide et choisir plus tard avec Reconfigurer.",
+        "data": {
+          "exposed_entities": "Entités en lecture seule à exposer"
+        }
+      },
+      "controllable": {
+        "title": "Entités contrôlables (étape 2 sur 2)",
+        "description": "Sélectionnez les entités Home Assistant actionnables que cet appareil OpenMixPad est autorisé à contrôler. Seules les entités sélectionnées ici peuvent recevoir des commandes depuis l'interrupteur mural. Vous pouvez laisser ce champ vide et choisir plus tard avec Reconfigurer.",
+        "data": {
+          "controllable_entities": "Entités contrôlables"
+        }
+      },
       "reconfigure": {
         "title": "Entités en lecture seule (étape 1 sur 2)",
-        "description": "Sélectionnez les entités Home Assistant que cet appareil OpenMixPad peut lire pour les widgets d'affichage uniquement (pour garder la télémétrie légère et séparée du contrôle). Les entités contrôlables sont configurées à l'étape suivante. Ne sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
+        "description": "Sélectionnez les entités Home Assistant que vous voulez seulement afficher sur cet appareil OpenMixPad, en lecture seule : il montre leur état mais ne peut pas les contrôler.\n\nPour les entités que vous voulez utiliser pleinement sur l'appareil (état et contrôle), utilisez plutôt l'écran suivant.\n\nNe sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
         "data": {
           "exposed_entities": "Entités en lecture seule à exposer"
         }
@@ -53,7 +67,7 @@
     "step": {
       "init": {
         "title": "Entités en lecture seule (étape 1 sur 3)",
-        "description": "Sélectionnez les entités Home Assistant que cet appareil OpenMixPad peut lire pour les widgets d'affichage uniquement (pour garder la télémétrie légère et séparée du contrôle). Les entités contrôlables sont configurées à l'étape suivante. Ne sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
+        "description": "Sélectionnez les entités Home Assistant que vous voulez seulement afficher sur cet appareil OpenMixPad, en lecture seule : il montre leur état mais ne peut pas les contrôler.\n\nPour les entités que vous voulez utiliser pleinement sur l'appareil (état et contrôle), utilisez plutôt l'écran suivant.\n\nNe sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
         "data": {
           "exposed_entities": "Entités en lecture seule à exposer"
         }
