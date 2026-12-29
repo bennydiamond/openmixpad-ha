@@ -1,4 +1,4 @@
-"""Binary sensors: relay, fault, button and microphone privacy latch."""
+"""Binary sensors: output, fault, button and microphone privacy latch."""
 
 from __future__ import annotations
 
