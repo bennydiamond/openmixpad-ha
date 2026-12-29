@@ -198,6 +198,10 @@ def auth_from(data: dict) -> dict[str, str] | None:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: MixpadConfigEntry) -> bool:
+    if "github_token" in entry.options:
+        # Asked for while the firmware repository was private: do not keep a credential that nothing uses.
+        options = {key: value for key, value in entry.options.items() if key != "github_token"}
+        hass.config_entries.async_update_entry(entry, options=options)
     await async_load_mdi_paths(hass)  # the icon files, read off the event loop, before any icon is resolved
     # The device is associated with this Home Assistant by its installation id, which does not change when the
     # instance is renamed or moved.

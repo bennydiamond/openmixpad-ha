@@ -26,12 +26,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import MixpadConfigEntry
 from .api import MixpadError
-from .const import CONF_GITHUB_TOKEN, FIRMWARE_REPOSITORY
+from .const import FIRMWARE_REPOSITORY
 from .entity import MixpadEntity
 
 _LOGGER = logging.getLogger(__name__)
 
-# Without a token GitHub allows 60 requests an hour from one address. homeassistant.update_entity checks at once.
+# GitHub allows 60 requests an hour from one address. homeassistant.update_entity checks at once.
 SCAN_INTERVAL = timedelta(hours=3)
 
 # A package built outside the release workflow is labelled with its build time, in UTC.
@@ -60,15 +60,12 @@ class Release:
     manifest_url: str = ""
 
 
-async def async_fetch_latest_release(session: aiohttp.ClientSession, token: str, beta: bool = False) -> Release:
+async def async_fetch_latest_release(session: aiohttp.ClientSession, beta: bool = False) -> Release:
     """The newest stable release, or with `beta` the highest version, pre-releases included."""
-    headers = {"Accept": "application/vnd.github+json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     path = "releases?per_page=30" if beta else "releases/latest"
     async with session.get(
         f"https://api.github.com/repos/{FIRMWARE_REPOSITORY}/{path}",
-        headers=headers,
+        headers={"Accept": "application/vnd.github+json"},
         timeout=aiohttp.ClientTimeout(total=20),
     ) as response:
         response.raise_for_status()
@@ -119,8 +116,6 @@ class MixpadFirmwareUpdate(MixpadEntity, UpdateEntity):
     def __init__(self, entry: MixpadConfigEntry) -> None:
         super().__init__(entry.runtime_data, "firmware")
         self._attr_translation_key = "firmware"
-        self._entry = entry
-        self._token: str = entry.options.get(CONF_GITHUB_TOKEN, "")
         self._release: Release | None = None
         self._beta = False
         self._failed = False
@@ -221,29 +216,20 @@ class MixpadFirmwareUpdate(MixpadEntity, UpdateEntity):
 
     async def async_update(self) -> None:
         self._beta = self._follows_beta
-        self._token = self._entry.options.get(CONF_GITHUB_TOKEN, "")
         try:
             session = async_get_clientsession(self.hass)
-            self._release = await async_fetch_latest_release(session, self._token, self._beta)
+            self._release = await async_fetch_latest_release(session, self._beta)
             self._failed = False
         except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as err:
             # The last release seen stays. Warn once, not at every check.
             level = logging.DEBUG if self._failed else logging.WARNING
             self._failed = True
-            hint = ""
-            if isinstance(err, aiohttp.ClientResponseError) and err.status in (401, 404):
-                hint = " (a private repository needs a GitHub token: see the integration's options)"
-            _LOGGER.log(level, "Could not read the latest release of %s: %s%s", FIRMWARE_REPOSITORY, err, hint)
+            _LOGGER.log(level, "Could not read the latest release of %s: %s", FIRMWARE_REPOSITORY, err)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        self.async_on_remove(self._entry.add_update_listener(self._async_entry_updated))
         # Not before the entity is added: the setup of the device does not wait for GitHub.
         self.async_schedule_update_ha_state(True)
-
-    async def _async_entry_updated(self, hass: HomeAssistant, entry: MixpadConfigEntry) -> None:
-        if entry.options.get(CONF_GITHUB_TOKEN, "") != self._token:
-            self.async_schedule_update_ha_state(True)
 
     @callback
     def _on_client_update(self) -> None:

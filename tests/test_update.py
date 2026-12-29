@@ -19,7 +19,7 @@ from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
 from custom_components.openmixpad import update
-from custom_components.openmixpad.const import CONF_GITHUB_TOKEN, DOMAIN
+from custom_components.openmixpad.const import CONF_EXPOSED_ENTITIES, DOMAIN
 
 from .conftest import DEVICE_ID, settle
 
@@ -76,13 +76,13 @@ async def test_new_release_is_flagged(hass, device, entry, github):
     assert hass.states.get(entity_id).attributes["latest_version"] == "2026.12.1"
 
 
-async def test_token_from_the_options(hass, device, entry, github):
-    await setup(hass, device, entry, "2026.12.0")
-    assert github.tokens == [""]
-
-    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_GITHUB_TOKEN: "github_pat_x"})
+async def test_a_github_token_saved_by_an_older_version_is_deleted(hass, device, entry):
+    entry.add_to_hass(hass)
+    options = {CONF_EXPOSED_ENTITIES: ["sensor.living_temp"]}
+    hass.config_entries.async_update_entry(entry, options={**options, "github_token": "github_pat_x"})
+    assert await hass.config_entries.async_setup(entry.entry_id)
     await settle(hass)
-    assert github.tokens[-1] == "github_pat_x"
+    assert entry.options == options
 
 
 async def test_device_page_follows_the_version(hass, device, entry, github):
@@ -99,7 +99,7 @@ async def test_device_page_follows_the_version(hass, device, entry, github):
 
 
 async def test_releases_not_readable(hass, device, entry, github, caplog):
-    """A private repository without a token, or no network: nothing is flagged and the device loads."""
+    """GitHub refuses, or no network: nothing is flagged and the device loads."""
     url = URL("https://api.github.com/")
     request = aiohttp.RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url)
     github.error = aiohttp.ClientResponseError(request, (), status=404, message="Not Found")
