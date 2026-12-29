@@ -35,6 +35,19 @@
           "controllable_entities": "Controllable entities"
         }
       },
+      "reconnect": {
+        "title": "Reconnect this device",
+        "description": "Home Assistant cannot connect to {name}. Check its address, and its password if that was changed.\n\nLeave the password empty to keep the saved one. If the device no longer has a password, leave it empty too: the next screen offers to set one.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "password": "Password"
+        }
+      },
+      "certificate_changed": {
+        "title": "The device's certificate has changed",
+        "description": "What answers at {host} does not have the certificate that Home Assistant knows for this device. That is expected after a factory reset. Otherwise, it may be another machine posing as the device.\n\nContinue only if you expected this: Home Assistant will then trust the new certificate and send it the device's password."
+      },
       "reconfigure": {
         "title": "Read-Only Entities (Step 1 of 2)",
         "description": "Select the Home Assistant entities you only want to display on this OpenMixPad device, as read-only: it shows their state but cannot control them.\n\nFor entities you want fully featured on the device (state and control), use the next screen instead.\n\nDo not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
@@ -55,12 +68,14 @@
       "invalid_auth": "The device rejected the user name or password.",
       "insecure_connection": "The device did not offer a secure connection (HTTPS), so nothing was sent to it. Check the address and the port (443).",
       "password_mismatch": "The two passwords are not the same.",
-      "password_already_set": "The device now has another password. Start again and enter it on the first screen."
+      "password_already_set": "The device now has another password. Start again and enter it on the first screen.",
+      "wrong_device": "Another OpenMixPad device answers at that address."
     },
     "abort": {
       "already_configured": "This OpenMixPad device is already set up.",
       "associated_elsewhere": "This device is associated with another Home Assistant ({instance}). Remove the association in the device's web console (Home Assistant tab) first.",
-      "reconfigure_successful": "Updated the entities exposed to this OpenMixPad device."
+      "reconfigure_successful": "Updated the entities exposed to this OpenMixPad device.",
+      "reauth_successful": "Home Assistant can connect to this OpenMixPad device again."
     }
   },
   "options": {
@@ -86,6 +101,12 @@
           "github_token": "GitHub token"
         }
       }
+    }
+  },
+  "issues": {
+    "device_offline": {
+      "title": "{name} is offline",
+      "description": "Home Assistant has not been able to connect to the OpenMixPad device {name} at {host} for at least 10 minutes.\n\nCheck that it has power and is on the network. If its address or password has changed, open the OpenMixPad integration and choose **Reconfigure** in the menu of this device.\n\nThis message goes away when the device is connected again."
     }
   },
   "entity": {

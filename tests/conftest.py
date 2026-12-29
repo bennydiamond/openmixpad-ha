@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import secrets
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import Any
@@ -101,6 +102,8 @@ class FakeDevice:
         self.silent = False  # when True, stop answering (simulates a dead link)
         # The Home Assistant association, as the real device keeps it (config namespace ha_link).
         self.association: dict[str, str] | None = None
+        self.ha_token: str | None = None  # given once, when the association is made
+        self.logins: list[str] = []  # the passwords that were tried
         self.hellos: list[str] = []  # the instance ids that said ha.hello
         self.ha_streams: list[dict[str, Any]] = []  # the ha.stream answers to a camera card being tapped
         self.ha_notifies: list[dict[str, Any]] = []
@@ -118,10 +121,13 @@ class FakeDevice:
     def _authorised(self, request: web.Request) -> bool:
         if self.password is None or self.setup_mode:
             return True
+        if self.ha_token and request.headers.get("Authorization") == f"Bearer {self.ha_token}":
+            return True
         try:
             auth = BasicAuth.decode(request.headers["Authorization"], encoding="utf-8")
         except KeyError, ValueError:
             return False
+        self.logins.append(auth.password)
         return auth.password == self.password
 
     async def info(self, request: web.Request) -> web.Response:
@@ -184,7 +190,7 @@ class FakeDevice:
         if self.dissociate_status != 200:
             return web.json_response({"error": "refused"}, status=self.dissociate_status)
         if self.association and body.get("instance_id") == self.association["instance_id"]:
-            self.association = None
+            self.association = self.ha_token = None
             self._sync_link()
         return web.json_response({"ok": True})
 
@@ -201,6 +207,10 @@ class FakeDevice:
                 return {"type": "result", "id": cmd.get("id"), "ok": False, "error": err}
             self.association = {"instance_id": cmd["instance_id"], "instance_name": cmd.get("instance_name", "")}
             self._sync_link()
+            if self.ha_token is None:
+                self.ha_token = secrets.token_hex(8)
+                result = {"ha_token": self.ha_token}
+                return {"type": "result", "id": cmd.get("id"), "ok": True, "result": result}
         elif cmd["cmd"] == "ha.entities":
             self.ha_entities_pushes.append(list(cmd.get("entities", [])))
         elif cmd["cmd"] == "ha.stream":

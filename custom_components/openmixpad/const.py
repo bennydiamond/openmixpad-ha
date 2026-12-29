@@ -103,3 +103,5 @@ RECONNECT_MIN = 1.0
 RECONNECT_MAX = 10.0
 COMMAND_TIMEOUT = 5.0
 FIRST_STATE_TIMEOUT = 10.0
+# Long enough that a restart, a firmware update or a short Wi-Fi drop raises no repair issue.
+OFFLINE_ISSUE_DELAY = 600.0

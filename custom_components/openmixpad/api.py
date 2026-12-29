@@ -167,6 +167,11 @@ class MixpadClient:
         self._headers = dict(headers) if headers else {}
         self._cert_sha256 = cert_sha256.strip().lower()
         self._ha_token = ha_token.strip()
+        self._token_refused = False
+        self._password_refused = False
+        # The device refuses every credential we have; on_auth_failed is called when that happens after the start.
+        self.auth_failed = False
+        self.on_auth_failed: Callable[[], None] | None = None
         # Which Home Assistant this is: the device keeps it as the association, and tells it apart from a browser.
         self._instance_id = instance_id
         self._instance_name = instance_name
@@ -216,7 +221,7 @@ class MixpadClient:
                 method,
                 f"{self.web_url}{path}",
                 json=body,
-                headers=self._headers or None,
+                headers=self._request_headers(),
                 ssl=ssl_for_fingerprint(self._cert_sha256),
                 timeout=aiohttp.ClientTimeout(total=30),
             ) as resp:
@@ -235,7 +240,7 @@ class MixpadClient:
             async with self._session.post(
                 f"{self.web_url}/api/update/upload",
                 data=form,
-                headers=self._headers or None,
+                headers=self._request_headers(),
                 ssl=ssl_for_fingerprint(self._cert_sha256),
                 timeout=aiohttp.ClientTimeout(total=600),
             ) as resp:
@@ -254,6 +259,8 @@ class MixpadClient:
         try:
             async with asyncio.timeout(timeout):
                 await self._first_state.wait()
+            if self.auth_failed:
+                raise MixpadAuthError("the device refused the association token and the password")
             await self._ensure_association()
         except TimeoutError as err:
             await self.async_stop()
@@ -286,6 +293,7 @@ class MixpadClient:
             )
             if isinstance(res, dict) and (tok := str(res.get("ha_token") or "").strip()):
                 self._ha_token = tok
+                self._token_refused = False
                 if self.on_token_received:
                     self.on_token_received(tok)
         except MixpadError as err:
@@ -352,10 +360,27 @@ class MixpadClient:
     # -- connection loop ---------------------------------------------------------------------
 
     def _request_headers(self) -> dict[str, str] | None:
-        headers = dict(self._headers)
-        if self._ha_token:
-            headers["Authorization"] = f"Bearer {self._ha_token}"
-        return headers or None
+        if self._ha_token and not self._token_refused:
+            return {"Authorization": f"Bearer {self._ha_token}"}
+        return None if self._password_refused else self._headers or None
+
+    def _credentials_refused(self) -> bool:
+        """The device answered 401. Return True to try again at once, with the password instead of the token.
+
+        A refused password is not sent again on the next attempts, because the device blocks an address after a few
+        wrong ones. The token is: it does not count as a failed login.
+        """
+        if self._ha_token and not self._token_refused and self._headers and not self._password_refused:
+            self._token_refused = True
+            return True
+        self._password_refused = True
+        self._token_refused = False
+        if not self.auth_failed:
+            self.auth_failed = True
+            if self._started and self.on_auth_failed:
+                self.on_auth_failed()
+        self._first_state.set()  # async_start has its answer
+        return False
 
     async def _run(self) -> None:
         delay = RECONNECT_MIN
@@ -371,6 +396,7 @@ class MixpadClient:
                 ) as ws:
                     self._ws = ws
                     delay = RECONNECT_MIN
+                    self._password_refused = self.auth_failed = False
                     if self._instance_id:
                         # Tell the device this connection is Home Assistant (it is what turns its pill green).
                         await ws.send_json(
@@ -384,6 +410,9 @@ class MixpadClient:
                     await self._serve(ws)
             except (aiohttp.ClientError, TimeoutError, OSError) as err:
                 _LOGGER.debug("MixPad %s: %s", self.host, err)
+                refused = isinstance(err, aiohttp.WSServerHandshakeError) and err.status == 401
+                if refused and self._credentials_refused():
+                    continue
             finally:
                 self._ws = None
                 self._set_connected(False)

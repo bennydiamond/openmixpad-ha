@@ -35,6 +35,19 @@
           "controllable_entities": "Entités contrôlables"
         }
       },
+      "reconnect": {
+        "title": "Reconnecter cet appareil",
+        "description": "Home Assistant ne peut pas se connecter à {name}. Vérifiez son adresse, et son mot de passe s'il a été changé.\n\nLaissez le mot de passe vide pour garder celui qui est enregistré. Si l'appareil n'a plus de mot de passe, laissez-le vide aussi : l'écran suivant propose d'en définir un.",
+        "data": {
+          "host": "Hôte",
+          "port": "Port",
+          "password": "Mot de passe"
+        }
+      },
+      "certificate_changed": {
+        "title": "Le certificat de l'appareil a changé",
+        "description": "Ce qui répond à l'adresse {host} n'a pas le certificat que Home Assistant connaît pour cet appareil. C'est normal après une réinitialisation d'usine. Sinon, il peut s'agir d'une autre machine qui se fait passer pour l'appareil.\n\nContinuez seulement si vous vous y attendiez : Home Assistant fera alors confiance au nouveau certificat et lui enverra le mot de passe de l'appareil."
+      },
       "reconfigure": {
         "title": "Entités en lecture seule (étape 1 sur 2)",
         "description": "Sélectionnez les entités Home Assistant que vous voulez seulement afficher sur cet appareil OpenMixPad, en lecture seule : il montre leur état mais ne peut pas les contrôler.\n\nPour les entités que vous voulez utiliser pleinement sur l'appareil (état et contrôle), utilisez plutôt l'écran suivant.\n\nNe sélectionnez pas d'entités contenant des secrets, comme une entité texte en mode mot de passe : sa valeur s'affiche en clair dans la console web et peut être révélée à l'écran par un appui long.",
@@ -55,12 +68,14 @@
       "invalid_auth": "L'appareil a rejeté le nom d'utilisateur ou le mot de passe.",
       "insecure_connection": "L'appareil n'a pas offert de connexion sécurisée (HTTPS), donc rien ne lui a été envoyé. Vérifiez l'adresse et le port (443).",
       "password_mismatch": "Les deux mots de passe ne sont pas identiques.",
-      "password_already_set": "L'appareil a maintenant un autre mot de passe. Recommencez et entrez-le au premier écran."
+      "password_already_set": "L'appareil a maintenant un autre mot de passe. Recommencez et entrez-le au premier écran.",
+      "wrong_device": "Un autre appareil OpenMixPad répond à cette adresse."
     },
     "abort": {
       "already_configured": "Cet appareil OpenMixPad est déjà configuré.",
       "associated_elsewhere": "Cet appareil est associé à un autre Home Assistant ({instance}). Supprimez d'abord l'association dans la console web de l'appareil (onglet Home Assistant).",
-      "reconfigure_successful": "Les entités exposées à cet appareil OpenMixPad ont été mises à jour."
+      "reconfigure_successful": "Les entités exposées à cet appareil OpenMixPad ont été mises à jour.",
+      "reauth_successful": "Home Assistant peut de nouveau se connecter à cet appareil OpenMixPad."
     }
   },
   "options": {
@@ -86,6 +101,12 @@
           "github_token": "Jeton GitHub"
         }
       }
+    }
+  },
+  "issues": {
+    "device_offline": {
+      "title": "{name} est hors ligne",
+      "description": "Home Assistant ne réussit pas à se connecter à l'appareil OpenMixPad {name} à l'adresse {host} depuis au moins 10 minutes.\n\nVérifiez qu'il est alimenté et sur le réseau. Si son adresse ou son mot de passe a changé, ouvrez l'intégration OpenMixPad et choisissez **Reconfigurer** dans le menu de cet appareil.\n\nCe message disparaît quand l'appareil est de nouveau connecté."
     }
   },
   "entity": {
