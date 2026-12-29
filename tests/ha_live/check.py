@@ -123,7 +123,8 @@ async def main(host: str) -> int:
         if not entries:
             flow = await ha.post("/api/config/config_entries/flow", {"handler": "openmixpad"})
             res = await ha.post(f"/api/config/config_entries/flow/{flow['flow_id']}", {"host": host, "port": 443})
-            if res.get("step_id") == "set_password":  # leave the device as it is, without a password
+            # Leave the device as it is: no password, no entities.
+            while res.get("step_id") in ("set_password", "exposed", "controllable") and not res.get("errors"):
                 res = await ha.post(f"/api/config/config_entries/flow/{flow['flow_id']}", {})
             check("config flow creates the entry", res.get("type") == "create_entry", str(res.get("type")))
             await asyncio.sleep(3)

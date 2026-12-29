@@ -21,11 +21,11 @@ contract it speaks and the sensor reporting policy are in its
 
 ## What is exposed to the device
 
-By default nothing is: you choose the entities in **Entities to expose** (Reconfigure or Configure). Whatever you choose can be read on the device's screen and in its web console, so keep secrets out of the list. A `text` entity in `password` mode is the usual trap: the mode only makes Home Assistant's own forms show dots, the value is still plain text, the device's web console shows it in clear, and the screen reveals it on a long press. Location (latitude, longitude and the like) is never sent. The details are in the firmware repository's documentation (`secure_communication.md`, section 4).
+By default nothing is: you choose the entities in **Read-only entities to expose** (when you add the device, or later with Reconfigure or Configure). Whatever you choose can be read on the device's screen and in its web console, so keep secrets out of the list. A `text` entity in `password` mode is the usual trap: the mode only makes Home Assistant's own forms show dots, the value is still plain text, the device's web console shows it in clear, and the screen reveals it on a long press. Location (latitude, longitude and the like) is never sent. The details are in the firmware repository's documentation (`secure_communication.md`, section 4).
 
 ## What the device may do
 
-Only what you choose in **Controllable entities**, and not without limit, in case a device is ever hijacked:
+Only what you choose in **Controllable entities** (same places), and not without limit, in case a device is ever hijacked:
 
 - Actions on the same entity are at least 0.2 s apart. Faster ones wait their turn, so quick taps and sliders still end where you left them.
 - The same action on the same entity is refused after 40 requests in 30 s (100 for sliders and volume buttons), until the device slows down. Home Assistant's log says so once.

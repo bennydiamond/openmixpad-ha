@@ -21,9 +21,23 @@
           "confirm_password": "Confirm the password"
         }
       },
+      "exposed": {
+        "title": "Read-Only Entities (Step 1 of 2)",
+        "description": "Select the Home Assistant entities you only want to display on this OpenMixPad device, as read-only: it shows their state but cannot control them.\n\nFor entities you want fully featured on the device (state and control), use the next screen instead.\n\nDo not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press. You can leave this empty and choose later with Reconfigure.",
+        "data": {
+          "exposed_entities": "Read-only entities to expose"
+        }
+      },
+      "controllable": {
+        "title": "Controllable Entities (Step 2 of 2)",
+        "description": "Select the actionable Home Assistant entities this OpenMixPad device is allowed to control. Only entities selected here can receive commands from the wall switch. You can leave this empty and choose later with Reconfigure.",
+        "data": {
+          "controllable_entities": "Controllable entities"
+        }
+      },
       "reconfigure": {
         "title": "Read-Only Entities (Step 1 of 2)",
-        "description": "Select the Home Assistant entities this OpenMixPad device may read for display-only widgets (to keep read-only telemetry lean and separated from device control). Controllable entities are configured in the next step. Do not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
+        "description": "Select the Home Assistant entities you only want to display on this OpenMixPad device, as read-only: it shows their state but cannot control them.\n\nFor entities you want fully featured on the device (state and control), use the next screen instead.\n\nDo not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
         "data": {
           "exposed_entities": "Read-only entities to expose"
         }
@@ -53,7 +67,7 @@
     "step": {
       "init": {
         "title": "Read-Only Entities (Step 1 of 3)",
-        "description": "Select the Home Assistant entities this OpenMixPad device may read for display-only widgets (to keep read-only telemetry lean and separated from device control). Controllable entities are configured in the next step. Do not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
+        "description": "Select the Home Assistant entities you only want to display on this OpenMixPad device, as read-only: it shows their state but cannot control them.\n\nFor entities you want fully featured on the device (state and control), use the next screen instead.\n\nDo not select entities that hold secrets, such as a text entity in password mode: its value is shown in clear text in the web console and can be revealed on the screen with a long press.",
         "data": {
           "exposed_entities": "Read-only entities to expose"
         }
