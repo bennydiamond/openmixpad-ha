@@ -47,21 +47,22 @@ Once the device is associated, Home Assistant identifies itself with a token, fi
 
 Requires Home Assistant 2026.10.0 or newer.
 
-With [HACS](https://hacs.xyz):
+With the [Marketplace](https://www.home-assistant.io/integrations/marketplace/), built into Home Assistant since 2026.11:
 
-1. Add this repository to HACS with the button below, then download *OpenMixPad*.
+1. Open this repository in the Marketplace with the button below, then install *OpenMixPad*. If the Marketplace asks
+   you to connect GitHub, do so: it needs that for repositories outside its catalog.
 
-   [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bennydiamond&repository=openmixpad-ha&category=integration)
+   [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=bennydiamond&repository=openmixpad-ha&category=integration)
 
-2. Restart Home Assistant.
-3. Add the integration with the button below.
+2. Restart Home Assistant if it asks you to (under *Settings, System, Repairs*).
+3. If the setup page did not open by itself, add the integration with the button below.
 
    [![Open your Home Assistant instance and start setting up OpenMixPad.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=openmixpad)
 
-If a button doesn't work, add `https://github.com/bennydiamond/openmixpad-ha` in HACS under *Custom repositories*
-with the type *Integration*, and add *OpenMixPad* under *Settings, Devices & services*.
+If a button doesn't work, add `https://github.com/bennydiamond/openmixpad-ha` with *Add from link* under
+*Settings, Marketplace*, and add *OpenMixPad* under *Settings, Devices & services*.
 
-Without HACS, copy `custom_components/openmixpad` into the `custom_components` folder of your Home Assistant
+Without the Marketplace (or on Home Assistant 2026.10), copy `custom_components/openmixpad` into the `custom_components` folder of your Home Assistant
 configuration, restart Home Assistant, then do step 3.
 
 ## Developing
